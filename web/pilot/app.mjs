@@ -1,13 +1,22 @@
 import { calculate } from "../crt/calculator.mjs";
 import { AREAS, BASELINE, EFFICACY, EXAM, LEARNING, USEFULNESS, VERSION } from "./content.mjs";
-import { advance, createSession, due, lockExam, nextLearning, parseAnswer, steps, submitLearning } from "./session.mjs";
+import { advance, applyAssignment, createSession, due, lockExam, nextLearning, parseAnswer, steps, submitLearning } from "./session.mjs";
+import { publicBatch } from "./cloud.mjs";
+import { claimTab, openConnection, uploader } from "./participant-connection.mjs";
 
 const main = document.querySelector("#main");
 const phases = ["안내·연습", "사전 평가", "학습", "시험 전 판단", "독립 시험", "시험 후 판단", "마지막 질문"];
-const conditionParam = new URLSearchParams(location.search).get("condition");
-const condition = ["solution", "hint"].includes(conditionParam) ? conditionParam : undefined;
-const key = `${VERSION}:${condition ?? "random"}`;
-let session = load() ?? createSession(condition, Date.now());
+const query = new URLSearchParams(location.search);
+const batchId = query.has("batch") ? query.get("batch") || "invalid" : null;
+const conditionParam = query.get("condition");
+const condition = !batchId && ["solution", "hint"].includes(conditionParam) ? conditionParam : undefined;
+const key = batchId ? `${VERSION}:batch:${batchId}` : `${VERSION}:demo:${condition ?? "random"}`;
+const storage = batchId ? localStorage : sessionStorage;
+const loaded = load();
+let session = loaded?.session ?? createSession(condition, Date.now(), Math.random, batchId);
+let ownerUid = loaded?.ownerUid;
+let config = null, tabHeld = false, upload = null, ack = 0;
+let busy = false, message = "", uploadFailure = null;
 const practice = { prompt: "물품 18개를 세 사람에게 똑같이 나누면 한 사람이 몇 개를 받나요?", unit: "개" };
 
 const escape = value => String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -17,19 +26,95 @@ const current = () => steps(session)[session.index];
 
 function load() {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(key));
-    if (saved?.version === VERSION && saved.mode === "demo" && steps(saved)[saved.index]) return saved;
+    const wrapper = JSON.parse(storage.getItem(key));
+    const saved = wrapper?.session;
+    if (saved?.version === VERSION && saved.batchId === batchId && steps(saved)[saved.index]) return wrapper;
   } catch {
     return null;
   }
   return null;
 }
 
-function save() {
+function saveLocal() {
   try {
-    sessionStorage.setItem(key, JSON.stringify(session));
+    storage.setItem(key, JSON.stringify({ session, ownerUid }));
   } catch {
-    // The preview can still proceed with its in-memory session.
+    // Submitted collection records can also be recovered from the server.
+  }
+}
+
+function commit() {
+  session.revision++;
+  saveLocal();
+  flush();
+}
+
+function flush() {
+  if (upload) upload.send(session).catch(() => {});
+}
+
+function updateNetworkNote() {
+  const note = document.getElementById("network-status");
+  if (!note) return;
+  const isFinal = session.status !== "running";
+  const text = uploadFailure ? "서버 저장을 확인하지 못했습니다. 이 창을 유지하고 다시 시도해 주세요." :
+    isFinal ? ack >= session.revision ? "서버 수신을 확인했습니다." : "서버 수신을 확인하고 있습니다." : "";
+  const label = document.getElementById("network-label");
+  if (label.textContent !== text) label.textContent = text;
+  note.hidden = !text;
+  document.getElementById("retry-sync").hidden = !uploadFailure;
+}
+
+async function openParticipation() {
+  if (!tabHeld) {
+    tabHeld = Boolean(await claimTab(batchId));
+    if (!tabHeld) throw Error("다른 탭에서 이 링크가 열려 있습니다. 그 탭에서 이어서 진행해 주세요.");
+  }
+  const { conn, config: batch, remote, uid } = await openConnection(batchId);
+  config = batch;
+  if (remote) {
+    if (ownerUid !== uid || session.id !== remote.id || session.revision < remote.revision) session = remote;
+    ack = remote.revision;
+  } else {
+    if (!batch.open) throw Error("이 링크는 참여 접수가 종료되었습니다.");
+    const first = createSession(null, Date.now(), Math.random, batchId);
+    first.mode = batch.mode;
+    first.policy = batch.policy;
+    advance(first, { consent: "on" }, Date.now());
+    first.revision++;
+    const initial = uploader(conn, batchId, 0, () => {});
+    await initial.send(first);
+    session = first;
+    ack = first.revision;
+  }
+  ownerUid = uid;
+  uploadFailure = null;
+  upload = uploader(conn, batchId, ack, result => {
+    ack = result.verified;
+    uploadFailure = result.failure;
+    updateNetworkNote();
+  });
+  saveLocal();
+  flush();
+}
+
+async function perform(action) {
+  if (busy) return;
+  busy = true;
+  message = "";
+  const control = document.querySelector("#step-form button");
+  if (control) control.disabled = true;
+  const status = document.getElementById("connection-message");
+  if (status) status.textContent = "서버에 연결하고 있습니다.";
+  try {
+    await action();
+  } catch (error) {
+    message = error.code === "permission-denied" ? "서버에서 이 작업을 허용하지 않았습니다. 참여 링크를 확인하거나 연구 담당자에게 문의해 주세요." :
+      error.message || "서버 연결이 끊겼습니다. 다시 시도해 주세요.";
+  } finally {
+    busy = false;
+    render(message ? "connection-message" : "screen-title");
+    tick();
   }
 }
 
@@ -46,20 +131,36 @@ function progress(step) {
 
 const button = label => `<button class="primary" type="submit">${label}</button>`;
 const heading = (title, note = "") => `<h1 id="screen-title" tabindex="-1">${title}</h1>${note ? `<p class="lead">${note}</p>` : ""}`;
-const form = (content, label) => `<form id="step-form">${content}<div class="actions">${button(label)}</div></form>`;
+const form = (content, label, secondary = "") => `<form id="step-form">${content}<div class="actions">${button(label)}${secondary}</div></form>`;
 const panel = (title, note, body) => `<section class="panel sheet">${heading(title, note)}${body}</section>`;
 
 function welcome() {
+  const study = Boolean(batchId);
+  const details = study && config ? `<details class="consent-info" open><summary>참여 및 응답 저장 안내</summary>
+    <p>학습 지원 방식에 따라 문제 해결과 점수 판단이 어떻게 달라지는지 살펴봅니다. 참여는 자발적이며 진행 중 언제든 중단할 수 있습니다.</p>
+    <p>배경 응답, 답과 풀이, 점수 예상·설문, 학습 시도와 힌트 공개 시각, 문항별 진행 시간이 연구자에게 전송됩니다. 이름은 묻지 않습니다.</p>
+    <dl><div><dt>문의</dt><dd>${escape(config.policy.contact)}</dd></div><div><dt>보관</dt><dd>${escape(config.policy.retention)}</dd></div><div><dt>철회</dt><dd>${escape(config.policy.withdrawal)}</dd></div></dl></details>` : "";
   return `<div class="welcome-grid">
     <section class="panel welcome">
       ${heading("연습하고,<br>혼자 풀어보세요.", "세 영역을 연습한 뒤 도움 없이 문제를 풉니다. 시험 전과 후에 점수를 예상합니다.")}
       <dl class="facts"><div><dt>예상 시간</dt><dd>약 38분</dd></div><div><dt>총 문항</dt><dd>18문항</dd></div></dl>
-      ${form(`<p class="fineprint" id="demo-storage">학습 도움은 미리 작성했습니다. 응답은 이 탭에 저장되며 서버로 전송되지 않습니다.</p>
-        <label class="check"><input type="checkbox" name="consent" required aria-describedby="demo-storage"> 안내를 읽었고 체험에 참여합니다.</label>`, "체험 시작")}
+      <p class="fineprint" id="support-notice">학습 도움은 연구진이 미리 작성했습니다. 실시간 대화형 AI는 사용하지 않습니다.${study ? "" : " 체험 응답은 이 탭에 저장됩니다."}</p>
+      ${details}
+      ${study && !config ? '<div class="actions"><button type="button" class="secondary" id="retry-notice">참여 안내 다시 불러오기</button></div>' :
+        form(`<label class="check"><input type="checkbox" name="consent" required aria-describedby="support-notice"> 안내를 읽고 ${study ? "연구 참여와 응답 저장" : "체험 참여"}에 동의합니다.</label>`,
+          study ? "참여 또는 이어서 진행" : "체험 시작")}
     </section>
     <aside class="panel overview"><h2>진행 순서</h2><ol>${phases.map((phase, index) =>
       `<li><span class="step-number" aria-hidden="true">${index + 1}</span><span>${phase}</span></li>`).join("")}</ol></aside>
   </div>`;
+}
+
+function background() {
+  const prior = `<label class="survey-row" for="prior"><span>이 실험의 문제나 파일럿을 전에 본 적 있나요?</span>
+      <select id="prior" name="priorExposure" required><option value="">선택</option><option value="no">없어요</option><option value="yes">있어요</option><option value="unsure">잘 모르겠어요</option></select></label>`;
+  return panel("시작 전 확인", "", form(`
+    <label class="check"><input type="checkbox" name="eligible" required> 만 19~29세 대학생이고 실험 제작에 참여하지 않았습니다.${batchId && config?.mode !== "technical" ? "" : " (체험에서는 확인만 해 주세요.)"}</label>
+    ${prior}`, "입력 연습으로"));
 }
 
 function scoreScreen(kind) {
@@ -69,7 +170,7 @@ function scoreScreen(kind) {
   const title = after ? "방금 푼 시험에서 몇 점을 받았을까요?" : "영역별로 몇 점을 받을 것 같나요?";
   const note = baseline ? "영역마다 1문항, 각 2점입니다." :
     after ? "방금 제출한 시험을 떠올려 영역별 점수를 입력하세요. 정답은 마지막에 공개됩니다." :
-      "아직 시험 문제는 공개되지 않았습니다. 영역마다 3문항, 각 6점입니다.";
+      "학습 지원이 끝났습니다. 시험은 영역당 3문항이고 각 영역은 6점 만점입니다.";
   return panel(title, note, form(`<div class="field-list">${Object.entries(AREAS).map(([id, area]) => `
     <div class="score-row"><label for="score-${id}">${area.label}<small>${area.description}</small></label>
       <div class="score-control"><input id="score-${id}" type="number" name="${id}" min="0" max="${max}" step="1" inputmode="numeric" aria-describedby="range-${id}" required><span id="range-${id}">/ ${max}점</span></div></div>`).join("")}</div>`, after ? "추정 점수 제출" : "예상 점수 제출"));
@@ -98,11 +199,16 @@ function survey(kind) {
     <p class="scale-key">${useful ? "1 전혀 그렇지 않다 · 7 매우 그렇다" : "0 전혀 할 수 없다 · 100 매우 확신한다"}</p>
     <div class="field-list">${(useful ? USEFULNESS : EFFICACY).map((label, i) =>
       scaleRow(`q${i + 1}`, label, useful ? 1 : 0, useful ? 7 : 100, useful ? 1 : 10)).join("")}</div>
-    ${useful ? '<label class="field" for="comment">남기고 싶은 말 <small>선택</small><textarea id="comment" name="comment" maxlength="1000" rows="2"></textarea></label>' : ""}`,
-  useful ? "체험 마치기" : "다음"));
+    ${useful ? `<label class="survey-row" for="external"><span>시험 중 제공된 계산기 외에 다른 도구를 사용했나요?</span><select id="external" name="external" required>
+      <option value="">선택</option><option value="no">사용하지 않았어요</option><option value="yes">사용했어요</option></select></label>
+      <label class="field" for="comment">남기고 싶은 말 <small>선택</small><textarea id="comment" name="comment" maxlength="1000" rows="2"></textarea></label>` : ""}`,
+  useful ? batchId ? "참여 마치기" : "체험 마치기" : "다음"));
 }
 
 function introduction(kind) {
+  if (kind === "learningIntro" && !session.condition) {
+    return panel("학습 준비", "사전 평가 응답을 저장하고 학습 방식을 배정합니다.", form("", "배정 다시 확인"));
+  }
   const exam = kind === "examIntro";
   const hint = session.condition === "hint";
   return panel(exam ? "이제 혼자 풀어보세요." : "도움을 보며 풀어보세요.", exam ? "9문항 · 문항당 80초" : "6문항 · 문항당 최대 110초",
@@ -163,7 +269,8 @@ function question(step) {
     const attempts = active.attempts?.length ?? 0;
     const max = session.condition === "hint" ? 3 : 1;
     response = `${form(`${learning ? `<p class="attempt">${attempts + 1} / ${max}회 시도</p>` : ""}
-      ${responseFields(item, !learning, isPractice || learning)}`, isPractice ? "채점 예시 확인" : "답 제출")}
+      ${responseFields(item, !learning, isPractice || learning)}`, isPractice ? "채점 예시 확인" : "답 제출",
+      step.kind === "baseline" || isExam ? '<button class="secondary" name="unknown" value="yes" type="submit">모르겠어요</button>' : "")}
       ${calculator()}`;
   }
   return `<div class="question-bar${active.deadline ? " timed" : ""}">
@@ -179,22 +286,36 @@ function question(step) {
 
 function doneScreen() {
   const solutions = [["사전 평가", BASELINE], ["학습", LEARNING], ["독립 시험", EXAM]];
-  return panel("체험을 완료했어요.", "이 화면에서 정답과 풀이를 확인할 수 있습니다.",
-    `<div class="answer-key">${solutions.map(([title, items]) => `<details><summary>${title} 정답·풀이</summary><ol>${items.map(item =>
+  return panel(batchId ? "참여를 완료했어요." : "체험을 완료했어요.", "이 화면에서 정답과 풀이를 확인할 수 있습니다.",
+    `${session.allocation ? `<p class="fineprint">참여 코드 ${escape(session.allocation.participantCode)}</p>` : ""}
+    <div class="answer-key">${solutions.map(([title, items]) => `<details><summary>${title} 정답·풀이</summary><ol>${items.map(item =>
       `<li><p>${item.prompt}</p><strong>${item.answer}</strong><p>${item.solution}</p></li>`).join("")}</ol></details>`).join("")}</div>
-    <div class="actions done-actions"><button class="primary" type="button" id="download">체험 응답 내려받기</button><button class="secondary" type="button" id="restart">다시 체험</button></div>`);
+    <div class="actions done-actions"><button class="secondary" type="button" id="download">응답 사본 내려받기</button>
+    ${batchId ? "" : '<button class="secondary" type="button" id="restart">다시 체험</button>'}</div>`);
 }
 
 function render(focus = "screen-title") {
   const step = current();
   const screens = {
-    consent: welcome, practice: question, efficacyPre: () => survey(step.kind), baselineEstimate: () => scoreScreen(step.kind),
+    consent: welcome, background, practice: question, efficacyPre: () => survey(step.kind), baselineEstimate: () => scoreScreen(step.kind),
     baseline: question, learningIntro: () => introduction(step.kind), learn: question, preEstimate: () => scoreScreen(step.kind),
     reviewChoice, examIntro: () => introduction(step.kind), exam: question, postEstimate: () => scoreScreen(step.kind),
     efficacyPost: () => survey(step.kind), usefulness: () => survey(step.kind), done: doneScreen,
   };
-  main.innerHTML = progress(step) + screens[step.kind](step);
+  const withdrawn = session.status === "withdrawn";
+  const body = withdrawn ? panel("참여 중단을 기록했습니다.", escape(config?.policy?.withdrawal), "") :
+    batchId && !upload && session.index > 0 ? panel("저장된 응답을 확인하고 있습니다.", "", '<button class="secondary" type="button" id="retry-resume">다시 연결</button>') : screens[step.kind](step);
+  const connectionNote = batchId ? `<div id="connection-message" class="status-note" role="status" tabindex="-1">${escape(message)}</div>
+    <div id="network-status" class="status-note" hidden><span id="network-label" role="status"></span> <button type="button" class="secondary" id="retry-sync" hidden>저장 다시 시도</button></div>` : "";
+  const finish = batchId && upload && step.kind !== "consent" && session.status === "running" ?
+    '<footer class="participant-footer"><button type="button" class="text-action" id="withdraw">참여 중단</button></footer>' : "";
+  document.querySelector(".demo-label").textContent = batchId ? ({
+    technical: "기술 검증", pilot: "파일럿 참여", study: "연구 참여",
+  }[config?.mode] ?? "연구 참여") : "체험용";
+  main.innerHTML = (withdrawn ? "" : progress(step)) + connectionNote + body + finish;
   updateClock();
+  updateNetworkNote();
+  restoreForm();
   if (focus) {
     if (focus === "screen-title") window.scrollTo(0, 0);
     document.getElementById(focus)?.focus({ preventScroll: focus === "screen-title" });
@@ -212,12 +333,12 @@ function updateClock() {
 }
 
 function tick() {
-  if (document.hidden) return;
+  if (document.hidden || (batchId && (!upload || busy)) || session.status !== "running") return;
   const before = session.index;
   const now = Date.now();
   if (due(session, now)) {
     if (session.index === before && session.active.feedbackUntil <= now) due(session, now);
-    save();
+    commit();
     render(session.index === before ? "outcome" : "screen-title");
   } else updateClock();
 }
@@ -230,7 +351,7 @@ main.addEventListener("input", event => {
     event.target.removeAttribute("aria-invalid");
     document.getElementById("answer-error").hidden = true;
   }
-  save();
+  saveLocal();
 });
 
 function restoreForm() {
@@ -257,8 +378,16 @@ main.addEventListener("submit", event => {
     }
     return;
   }
-  if (target.id !== "step-form" || !target.reportValidity()) return;
+  if (busy || target.id !== "step-form" || !target.reportValidity()) return;
   const step = current();
+  if (batchId && step.kind === "consent") {
+    perform(openParticipation);
+    return;
+  }
+  if (batchId && step.kind === "learningIntro" && !session.condition) {
+    bindAssignment();
+    return;
+  }
   const active = session.active;
   const now = Date.now();
   if (active.deadline && !active.locked && now >= active.deadline) {
@@ -267,12 +396,14 @@ main.addEventListener("submit", event => {
   }
   let focus = "screen-title";
   const values = Object.fromEntries(new FormData(target));
+  const unknown = event.submitter?.name === "unknown";
   const answer = target.elements.answer;
   const needsNumber = step.kind === "learn" || step.kind === "practice";
-  if (answer && (needsNumber || answer.value.trim()) && parseAnswer(answer.value) === null) {
+  const missing = answer && !needsNumber && !answer.value.trim() && !values.explanation?.trim();
+  if (!unknown && answer && (missing || ((needsNumber || answer.value.trim()) && parseAnswer(answer.value) === null))) {
     const error = document.getElementById("answer-error");
     error.hidden = false;
-    error.textContent = "답에는 단위를 빼고 숫자만 입력해 주세요.";
+    error.textContent = missing ? "답이나 풀이를 입력해 주세요." : "답에는 단위를 빼고 숫자만 입력해 주세요.";
     answer.setAttribute("aria-invalid", "true");
     answer.focus();
     return;
@@ -285,8 +416,8 @@ main.addEventListener("submit", event => {
       focus = "outcome";
     }
   } else if (step.kind === "exam") {
-    active.draft = values;
-    lockExam(active, "submitted", now);
+    active.draft = unknown ? {} : values;
+    lockExam(active, unknown ? "unknown" : "submitted", now);
     focus = "outcome";
   } else if (step.kind === "practice" && !active.practiceChecked) {
     active.draft = values;
@@ -294,25 +425,43 @@ main.addEventListener("submit", event => {
     focus = "outcome";
   } else {
     if (step.kind === "practice") advance(session, active.draft, now);
-    else if (step.kind === "baseline") advance(session, { ...values, elapsedMs: now - active.startedAt }, now);
+    else if (step.kind === "baseline") advance(session, { ...(unknown ? { answer: "", explanation: "", reason: "unknown" } : values), elapsedMs: now - active.startedAt }, now);
     else {
       const numeric = ["baselineEstimate", "preEstimate", "postEstimate", "efficacyPre", "efficacyPost", "usefulness", "reviewChoice"];
       if (numeric.includes(step.kind)) {
         for (const [name, value] of Object.entries(values)) {
-          if (name !== "area" && name !== "comment") values[name] = Number(value);
+          if (!["area", "comment", "external"].includes(name)) values[name] = Number(value);
         }
       }
       advance(session, values, now);
     }
   }
-  save();
+  commit();
   render(focus);
+  if (batchId && current().kind === "learningIntro" && !session.condition) bindAssignment();
 });
+
+function bindAssignment() {
+  return perform(async () => {
+    const assignment = await upload.assignment(session);
+    applyAssignment(session, assignment, Date.now());
+    commit();
+  });
+}
 
 main.addEventListener("click", event => {
   if (event.target.id === "restart") {
     session = createSession(condition, Date.now());
-    save();
+    saveLocal();
+    render();
+  }
+  if (event.target.id === "retry-notice") perform(showNotice);
+  if (event.target.id === "retry-resume") perform(openParticipation);
+  if (event.target.id === "retry-sync") flush();
+  if (event.target.id === "withdraw" && window.confirm("지금 참여를 중단할까요? 이후 문제는 진행하지 않습니다.")) {
+    session.status = "withdrawn";
+    session.withdrawnAt = Date.now();
+    commit();
     render();
   }
   if (event.target.id === "download") {
@@ -325,9 +474,15 @@ main.addEventListener("click", event => {
   }
 });
 
+async function showNotice() {
+  config = await publicBatch(batchId);
+  if (!config.open) message = "신규 참여 접수가 종료됐습니다. 이미 시작한 응답은 이어서 열 수 있습니다.";
+}
+
 window.addEventListener("pageshow", tick);
+window.addEventListener("online", flush);
 document.addEventListener("visibilitychange", tick);
 render(null);
-restoreForm();
-tick();
+if (batchId) perform(session.index > 0 ? openParticipation : showNotice);
+else tick();
 window.setInterval(tick, 250);

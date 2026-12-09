@@ -1,4 +1,4 @@
-export const VERSION = "hci-hints-pilot-v5";
+export const VERSION = "hci-hints-v5";
 
 export const AREAS = {
   relations: { label: "조건·수치 관계", description: "합계, 배수, 수량의 이동" },

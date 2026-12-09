@@ -2,6 +2,8 @@ import { AREAS, BASELINE, EXAM, LEARNING, VERSION } from "./content.mjs";
 
 const areas = Object.keys(AREAS);
 const durations = { learn: 110_000, exam: 80_000 };
+const conditions = ["solution", "hint"];
+const orders = areas.map((_, index) => [...areas.slice(index), ...areas.slice(0, index)]);
 
 function shuffle(items, random) {
   const result = [...items];
@@ -17,26 +19,55 @@ const questions = (items, kind, phase) => items.map((item, index) => ({
   id: item.id, kind, phase, item, number: index + 1, total: items.length,
 }));
 
-export function createSession(condition, now, random = Math.random) {
-  const offset = Math.floor(random() * areas.length);
-  const order = [...areas.slice(offset), ...areas.slice(0, offset)];
+export function assignmentSlots(count, random = Math.random) {
+  if (!Number.isInteger(count) || count < 6 || count > 120 || count % 6) throw Error("배정 인원은 6~120명 사이의 6의 배수로 입력하세요.");
+  const combinations = conditions.flatMap(condition => orders.map(order => ({ condition, order })));
+  return Array.from({ length: count / 6 }, () => shuffle(combinations, random)).flat();
+}
+
+export function validAssignment(value) {
+  return conditions.includes(value?.condition) && Array.isArray(value?.order) &&
+    orders.some(order => order.join() === value.order.join());
+}
+
+function examOrderFor(order, random) {
+  return order.flatMap(area => shuffle(EXAM.filter(item => item.area === area), random).map(item => item.id));
+}
+
+export function createSession(condition, now, random = Math.random, batchId = null) {
+  const order = [...orders[Math.floor(random() * orders.length)]];
   return {
     version: VERSION,
     mode: "demo",
     id: globalThis.crypto.randomUUID(),
-    condition: condition ?? (random() < 0.5 ? "solution" : "hint"),
+    condition: batchId ? null : condition ?? (random() < 0.5 ? "solution" : "hint"),
     order,
-    examOrder: order.flatMap(area => shuffle(EXAM.filter(item => item.area === area), random).map(item => item.id)),
+    examOrder: examOrderFor(order, random),
     createdAt: now,
+    batchId,
+    status: "running",
+    revision: 0,
     index: 0,
     active: newStep("consent", now),
     responses: {},
   };
 }
 
+export function applyAssignment(session, assignment, now, random = Math.random) {
+  if (session.condition || steps(session)[session.index].kind !== "learningIntro" || !validAssignment(assignment)) {
+    throw Error("배정을 적용할 수 없는 단계입니다.");
+  }
+  const { condition, order, sequence, participantCode } = assignment;
+  Object.assign(session, {
+    condition, order, examOrder: examOrderFor(order, random),
+    allocation: { sequence, participantCode, assignedAt: now },
+  });
+}
+
 export function steps(session) {
   return [
     fixed("consent", 0),
+    fixed("background", 0),
     fixed("practice", 0),
     fixed("efficacyPre", 0),
     fixed("baselineEstimate", 1),
@@ -68,9 +99,10 @@ export function advance(session, values, now) {
   const current = sequence[session.index];
   const next = sequence[session.index + 1];
   if (!next) return;
-  session.responses[current.id] = values;
+  session.responses[current.id] = { startedAt: session.active.startedAt, ...values, submittedAt: now };
   session.index++;
   session.active = newStep(next.kind, now);
+  if (next.kind === "done") session.status = "completed";
   if (next.kind === "learn") {
     const count = session.condition === "solution" ? 3 : 1;
     session.active.hintExposures = Array.from({ length: count }, (_, index) => ({ stage: index + 1, at: now }));

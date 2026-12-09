@@ -238,3 +238,38 @@ summary { cursor: pointer; min-height: 44px; padding: 8px 0; color: var(--primar
 @media (prefers-reduced-motion: reduce) {
   button { transition: none; }
 }
+
+.consent-info { margin: 10px 0; color: var(--muted); font-size: .875rem; }
+.consent-info p + p { margin-top: 8px; }
+.consent-info dl { margin-top: 8px; }
+.consent-info dl > div { display: grid; grid-template-columns: 48px minmax(0, 1fr); }
+.consent-info dt { font-weight: 700; }
+.status-note:not(:empty):not([hidden]) {
+  margin: 0 auto 12px;
+  padding: 10px 14px;
+  max-width: 740px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 9px;
+  color: var(--muted);
+}
+.participant-footer { text-align: right; margin-top: 14px; }
+.text-action { min-height: 44px; background: transparent; color: var(--muted); text-decoration: underline; }
+
+.research-layout { display: grid; gap: 16px; }
+.research-layout .panel { padding: clamp(20px, 4vw, 36px); }
+.research-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+}
+.research-actions .field { margin: 0; }
+.research-actions input { flex: 1 1 240px; min-width: 0; }
+.research-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 0 14px; }
+.research-fields input, .research-fields select, #batch-form input[type="text"] { display: block; width: 100%; margin-top: 5px; }
+input[type="file"] { font-size: .875rem; }
+.batch-form { border-top: 1px solid var(--line); margin-top: 20px; }
+button:disabled, select:disabled { cursor: not-allowed; opacity: .55; }
+.brand + a { color: var(--primary); font-size: .875rem; }

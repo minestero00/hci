@@ -53,5 +53,62 @@ service cloud.firestore {
    }
   }
 
+  // Revised learning study. A claim records a sequence, then grants access to that one slot.
+  match /hintBatches/{batchId} {
+   function rootPath(){return /databases/$(database)/documents/hintBatches/$(batchId);}
+   function counterPath(){return /databases/$(database)/documents/hintBatches/$(batchId)/state/counter;}
+   function claimPath(uid){return /databases/$(database)/documents/hintBatches/$(batchId)/claims/$(uid);}
+   function recordPath(uid){return /databases/$(database)/documents/hintBatches/$(batchId)/records/$(uid);}
+   function active(){return get(rootPath()).data.open == true;}
+   function sameUser(uid){return request.auth != null && request.auth.uid == uid;}
+   // Only this gate follows submission of the third baseline question.
+   function eligible(uid){return get(recordPath(uid)).data.baselineReady == true && get(recordPath(uid)).data.status == 'running';}
+
+   allow get: if true;
+   allow list, create, update: if researcher();
+   match /state/counter {
+    allow get: if request.auth != null;
+    allow create: if researcher() && request.resource.data == {'next': 1};
+    allow update: if request.auth != null && active() && eligible(request.auth.uid)
+      && resource.data.next <= get(rootPath()).data.count
+      && !exists(claimPath(request.auth.uid))
+      && request.resource.data == {'next': resource.data.next + 1}
+      && getAfter(claimPath(request.auth.uid)).data.sequence == resource.data.next;
+   }
+   match /claims/{uid} {
+    allow get: if researcher() || sameUser(uid);
+    allow list: if researcher();
+    allow create: if sameUser(uid) && active() && eligible(uid)
+      && request.resource.data == {'sequence': get(counterPath()).data.next}
+      && request.resource.data.sequence <= get(rootPath()).data.count
+      && getAfter(counterPath()).data.next == request.resource.data.sequence + 1;
+   }
+   match /slots/{slot} {
+    allow get: if researcher() || (request.auth != null
+      && get(claimPath(request.auth.uid)).data.sequence == resource.data.sequence);
+    allow list, create: if researcher();
+   }
+   match /records/{uid} {
+    function validRecord(){
+     return request.resource.data.keys().hasOnly(['revision','baselineReady','status','payload','updatedAt'])
+      && request.resource.data.revision is int && request.resource.data.revision >= 1
+      && request.resource.data.baselineReady is bool
+      && request.resource.data.status in ['running','completed','withdrawn']
+      && request.resource.data.payload is string && request.resource.data.payload.size() < 180000
+      && request.resource.data.updatedAt == request.time;
+    }
+    allow get: if researcher() || sameUser(uid);
+    allow list: if researcher();
+    allow create: if sameUser(uid) && active() && validRecord()
+      && request.resource.data.baselineReady == false && request.resource.data.status == 'running';
+    allow update: if sameUser(uid) && validRecord()
+      && request.resource.data.revision > resource.data.revision
+      && (!resource.data.baselineReady || request.resource.data.baselineReady)
+      && (resource.data.status == 'running'
+        || (resource.data.status == 'completed' && request.resource.data.status == 'withdrawn'))
+      && (request.resource.data.status != 'completed' || exists(claimPath(uid)));
+   }
+  }
+
  }
 }
