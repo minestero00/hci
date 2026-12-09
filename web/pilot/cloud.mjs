@@ -1,7 +1,7 @@
 import { firebaseConfig } from "../cloud-config.mjs";
 import { isResearcher } from "../crt/cloud.mjs";
 import { newId } from "../core.mjs";
-import { VERSION } from "./content.mjs";
+import { CURRENT_EXAM_VERSION, VERSION, examItems } from "./content.mjs";
 import { assignmentSlots, validAssignment } from "./session.mjs";
 
 export { isResearcher };
@@ -51,7 +51,7 @@ export async function publishBatch(conn, { count, mode, policy, title }) {
   const batchId = newId();
   const path = refs(conn, batchId);
   const batch = sdk.writeBatch(db);
-  batch.set(path.batch, { version: VERSION, title: title.trim(), mode, count, policy: validatePolicy(policy), open: true, createdAt: new Date().toISOString() });
+  batch.set(path.batch, { version: VERSION, examVersion: CURRENT_EXAM_VERSION, title: title.trim(), mode, count, policy: validatePolicy(policy), open: true, createdAt: new Date().toISOString() });
   batch.set(path.counter(), { next: 1 });
   slots.forEach((slot, index) => {
     const sequence = index + 1;
@@ -72,7 +72,9 @@ export async function readBatch(conn, batchId) {
   if (config?.version !== VERSION || !["technical", "pilot", "study"].includes(config.mode)) {
     throw Error("이 참여 링크를 찾을 수 없습니다.");
   }
-  return { ...config, policy: validatePolicy(config.policy) };
+  const examVersion = config.examVersion ?? 1;
+  examItems(examVersion);
+  return { ...config, examVersion, policy: validatePolicy(config.policy) };
 }
 
 export async function allocate(conn, batchId) {

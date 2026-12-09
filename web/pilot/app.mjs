@@ -1,5 +1,5 @@
 import { calculate } from "../crt/calculator.mjs";
-import { AREAS, BASELINE, EFFICACY, EXAM, LEARNING, USEFULNESS, VERSION } from "./content.mjs";
+import { AREAS, BASELINE, CURRENT_EXAM_VERSION, EFFICACY, LEARNING, USEFULNESS, VERSION, examItems } from "./content.mjs";
 import { advance, applyAssignment, createSession, due, lockExam, nextLearning, parseAnswer, steps, submitLearning } from "./session.mjs";
 import { publicBatch } from "./cloud.mjs";
 import { claimTab, openConnection, uploader } from "./participant-connection.mjs";
@@ -10,7 +10,7 @@ const query = new URLSearchParams(location.search);
 const batchId = query.has("batch") ? query.get("batch") || "invalid" : null;
 const conditionParam = query.get("condition");
 const condition = !batchId && ["solution", "hint"].includes(conditionParam) ? conditionParam : undefined;
-const key = batchId ? `${VERSION}:batch:${batchId}` : `${VERSION}:demo:${condition ?? "random"}`;
+const key = batchId ? `${VERSION}:batch:${batchId}` : `${VERSION}:demo:${CURRENT_EXAM_VERSION}:${condition ?? "random"}`;
 const storage = batchId ? localStorage : sessionStorage;
 const loaded = load();
 let session = loaded?.session ?? createSession(condition, Date.now(), Math.random, batchId);
@@ -77,7 +77,7 @@ async function openParticipation() {
     ack = remote.revision;
   } else {
     if (!batch.open) throw Error("이 링크는 참여 접수가 종료되었습니다.");
-    const first = createSession(null, Date.now(), Math.random, batchId);
+    const first = createSession(null, Date.now(), Math.random, batchId, batch.examVersion);
     first.mode = batch.mode;
     first.policy = batch.policy;
     advance(first, { consent: "on" }, Date.now());
@@ -285,7 +285,7 @@ function question(step) {
 }
 
 function doneScreen() {
-  const solutions = [["사전 평가", BASELINE], ["학습", LEARNING], ["독립 시험", EXAM]];
+  const solutions = [["사전 평가", BASELINE], ["학습", LEARNING], ["독립 시험", examItems(session.examVersion)]];
   return panel(batchId ? "참여를 완료했어요." : "체험을 완료했어요.", "이 화면에서 정답과 풀이를 확인할 수 있습니다.",
     `${session.allocation ? `<p class="fineprint">참여 코드 ${escape(session.allocation.participantCode)}</p>` : ""}
     <div class="answer-key">${solutions.map(([title, items]) => `<details><summary>${title} 정답·풀이</summary><ol>${items.map(item =>

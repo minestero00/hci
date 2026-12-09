@@ -1,4 +1,4 @@
-import { AREAS, BASELINE, EXAM, LEARNING, VERSION } from "./content.mjs";
+import { AREAS, BASELINE, CURRENT_EXAM_VERSION, LEARNING, VERSION, examItems } from "./content.mjs";
 
 const areas = Object.keys(AREAS);
 const durations = { learn: 110_000, exam: 80_000 };
@@ -30,11 +30,12 @@ export function validAssignment(value) {
     orders.some(order => order.join() === value.order.join());
 }
 
-function examOrderFor(order, random) {
-  return order.flatMap(area => shuffle(EXAM.filter(item => item.area === area), random).map(item => item.id));
+function examOrderFor(order, random, version) {
+  const exam = examItems(version);
+  return order.flatMap(area => shuffle(exam.filter(item => item.area === area), random).map(item => item.id));
 }
 
-export function createSession(condition, now, random = Math.random, batchId = null) {
+export function createSession(condition, now, random = Math.random, batchId = null, examVersion = CURRENT_EXAM_VERSION) {
   const order = [...orders[Math.floor(random() * orders.length)]];
   return {
     version: VERSION,
@@ -42,7 +43,8 @@ export function createSession(condition, now, random = Math.random, batchId = nu
     id: globalThis.crypto.randomUUID(),
     condition: batchId ? null : condition ?? (random() < 0.5 ? "solution" : "hint"),
     order,
-    examOrder: examOrderFor(order, random),
+    examVersion,
+    examOrder: examOrderFor(order, random, examVersion),
     createdAt: now,
     batchId,
     status: "running",
@@ -59,12 +61,13 @@ export function applyAssignment(session, assignment, now, random = Math.random) 
   }
   const { condition, order, sequence, participantCode } = assignment;
   Object.assign(session, {
-    condition, order, examOrder: examOrderFor(order, random),
+    condition, order, examOrder: examOrderFor(order, random, session.examVersion),
     allocation: { sequence, participantCode, assignedAt: now },
   });
 }
 
 export function steps(session) {
+  const exam = examItems(session.examVersion);
   return [
     fixed("consent", 0),
     fixed("background", 0),
@@ -77,7 +80,7 @@ export function steps(session) {
     fixed("preEstimate", 3),
     fixed("reviewChoice", 3),
     fixed("examIntro", 4),
-    ...questions(session.examOrder.map(id => EXAM.find(item => item.id === id)), "exam", 4),
+    ...questions(session.examOrder.map(id => exam.find(item => item.id === id)), "exam", 4),
     fixed("postEstimate", 5),
     fixed("efficacyPost", 6),
     fixed("usefulness", 6),

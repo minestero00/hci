@@ -18,7 +18,9 @@ test("HCI hints rules gate assignments, isolate records and recover the final da
     const policy = { contact: "internal contact", retention: "test only", withdrawal: "test only" };
     const batch = await publishBatch(manager, { title: "Synthetic", mode: "technical", count: 6, policy });
     const visitor = env.unauthenticatedContext().firestore();
-    assert.deepEqual((await readBatch({ sdk, db: visitor }, batch)).policy, policy);
+    const notice = await readBatch({ sdk, db: visitor }, batch);
+    assert.deepEqual(notice.policy, policy);
+    assert.equal(notice.examVersion, 2);
     await assertFails(sdk.getDocsFromServer(sdk.collection(visitor, "hintBatches")));
     const clients = Array.from({ length: 7 }, (_, i) => {
       const uid = "hint-client-" + i;

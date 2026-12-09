@@ -1,8 +1,7 @@
-import { AREAS, BASELINE, EXAM, LEARNING } from "./content.mjs";
+import { AREAS, BASELINE, LEARNING, examItems } from "./content.mjs";
 import { steps } from "./session.mjs";
 
 const areas = Object.keys(AREAS);
-const scoredItems = [...BASELINE, ...EXAM];
 const complete = (values, length) => values.length === length && values.every(Number.isFinite);
 const total = (values, length) => complete(values, length) ? values.reduce((a, b) => a + b, 0) : null;
 const average = (values, length) => {
@@ -91,7 +90,7 @@ function participantRow(session, items, exclusion) {
   if (aTotal === null) remarks.push("missing_or_ungraded_exam");
   if (exclusion) remarks.push(exclusion);
   return {
-    session_id: session.id, participant_code: session.allocation?.participantCode, cohort: session.mode,
+    session_id: session.id, participant_code: session.allocation?.participantCode, cohort: session.mode, exam_version: session.examVersion ?? 1,
     condition: session.condition, sequence: session.allocation?.sequence, area_order: session.order, exam_order: session.examOrder,
     status: session.status, started_at_ms: session.createdAt, allocation_at_ms: session.allocation?.assignedAt,
     withdrawn_at_ms: session.withdrawnAt, last_server_update: session.serverUpdatedAt,
@@ -116,7 +115,7 @@ export function makeTables(sessions, grades = {}, exclusions = new Map()) {
     const id = session.id;
     const scored = [];
     if (session.status !== "withdrawn") {
-      for (const item of scoredItems) {
+      for (const item of [...BASELINE, ...examItems(session.examVersion)]) {
         const result = scoredResponse(session, item, grades);
         const row = {
           session_id: id, response_id: result.id, item_id: item.id, area: item.area,

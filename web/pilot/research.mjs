@@ -28,7 +28,7 @@ function dashboard() {
     <div class="research-actions"><label class="field" for="batch-select">배정표</label>
       <select id="batch-select"><option value="">선택</option>${batches.map(item => `<option value="${item.id}" ${selected === item.id ? "selected" : ""}>${escape(item.title)} · ${labels[item.mode]}</option>`).join("")}</select>
       ${button("refresh", "새로고침")}</div>
-    ${batch ? `<p class="lead">${escape(batch.title)} · ${labels[batch.mode]} · 최대 ${batch.count}명 · ${batch.open ? "접수 중" : "접수 종료"}</p>
+    ${batch ? `<p class="lead">${escape(batch.title)} · ${labels[batch.mode]} · 시험 문항판 ${batch.examVersion ?? 1} · 최대 ${batch.count}명 · ${batch.open ? "접수 중" : "접수 종료"}</p>
       <div class="research-actions"><input type="text" id="share-url" aria-label="참여 링크" readonly value="${escape(link)}">
         ${button("copy", "링크 복사")}${button("toggle", batch.open ? "접수 닫기" : "접수 열기")}</div>` : ""}
     <details class="batch-form"><summary>새 배정표 만들기</summary>

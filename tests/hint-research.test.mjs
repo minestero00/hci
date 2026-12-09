@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { toCSV } from "../web/core.mjs";
+import { CURRENT_EXAM_VERSION, examItems } from "../web/pilot/content.mjs";
 import { makeTables, parseExclusionCSV, parseGradeCSV } from "../web/pilot/research-data.mjs";
+import { steps } from "../web/pilot/session.mjs";
 import { baselineFixture, finishFixture, startFixture } from "./hint-fixtures.mjs";
 
 test("research exports derive domain errors after grading, preserve ties, and remove withdrawal content", () => {
@@ -37,4 +39,28 @@ test("research exports derive domain errors after grading, preserve ties, and re
   const withdrawn = makeTables([{ ...session, status: "withdrawn" }]);
   assert.equal(withdrawn.items.length, 0);
   assert.equal(withdrawn.participants[0].p1_total, undefined);
+});
+
+test("only one independent problem per area is revised and participant and blind keys use the saved version", () => {
+  const original = examItems(1);
+  const revised = examItems(CURRENT_EXAM_VERSION);
+  assert.deepEqual(revised.filter((item, i) => item.prompt !== original[i].prompt).map(item => item.id), ["T1-c", "T2-c", "T3-c"]);
+  assert.deepEqual(revised.filter((item, i) => item.prompt !== original[i].prompt).map(item => item.answer), [
+    `${2 * ((74 - 8 - 6) / 4) + 6}명`,
+    `${3 + 4 + (40 - 3 * 2 - 4 * (2 + 3)) / 2}분`,
+    `${((8 * 7 + 2 * 5 + 2 * 3 - 12 * 4 - 7) * 1000).toLocaleString("en-US")}원`,
+  ]);
+  const run = finishFixture(baselineFixture(startFixture(crypto.randomUUID())), {
+    condition: "hint", order: ["relations", "rates", "costs"], sequence: 1, participantCode: "test",
+  });
+  const { examVersion, ...legacyRun } = run;
+  for (const [session, version] of [[legacyRun, 1], [run, examVersion]]) {
+    const displayed = steps(session).find(step => step.id === "T3-c").item;
+    const tables = makeTables([session]);
+    const blind = tables.blind.find(row => row.item_id === "T3-c");
+    assert.equal(displayed.answer, examItems(version).find(item => item.id === "T3-c").answer);
+    assert.equal(blind.question, displayed.prompt);
+    assert.equal(blind.correct_answer, displayed.answer);
+    assert.equal(tables.participants[0].exam_version, version);
+  }
 });

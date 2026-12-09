@@ -1,4 +1,5 @@
 export const VERSION = "hci-hints-v5";
+export const CURRENT_EXAM_VERSION = 2;
 
 export const AREAS = {
   relations: { label: "조건·수치 관계", description: "합계, 배수, 수량의 이동" },
@@ -56,6 +57,32 @@ export const EXAM = [
   { id: "T3-b", area: "costs", unit: "원", prompt: "장비 대여료 3만 2천 원, 보증금 1만 5천 원, 운송비 8천 원을 냈습니다. 행사 수입은 6만 3천 원, 반환된 보증금은 1만 원입니다. 순이익은?", answer: "18,000원", solution: "63,000 + 10,000 − 32,000 − 15,000 − 8,000 = 18,000원입니다." },
   { id: "T3-c", area: "costs", unit: "원", prompt: "제품 12개를 개당 4천 원에 구입해 10개를 개당 7천 원에 팔았습니다. 나머지는 폐기하여 회수액이 없고 전체 배송비는 6천 원입니다. 순이익은?", answer: "16,000원", solution: "10 × 7,000 − 12 × 4,000 − 6,000 = 16,000원입니다." },
 ];
+
+const transferItems = {
+  "T1-c": {
+    prompt: "세 팀 A, B, C의 인원은 총 74명입니다. 처음에 B는 A보다 8명 많았습니다. C에서 B로 6명이 옮겨간 뒤 C의 인원은 A의 두 배가 되었습니다. 옮기기 전 C의 인원은 몇 명입니까?",
+    answer: "36명",
+    solution: "A를 x명으로 두면 이동 전 B는 x + 8명, C는 2x + 6명입니다. x + (x + 8) + (2x + 6) = 74이므로 x = 15, 이동 전 C는 36명입니다.",
+  },
+  "T2-c": {
+    prompt: "A는 분당 2개, B는 분당 3개를 생산합니다. A가 3분 먼저 일하고, B가 합류해 함께 4분간 일한 뒤 B는 작업을 중단합니다. 제품 40개를 만드는 데 A가 시작한 때부터 총 몇 분이 걸립니까?",
+    answer: "14분",
+    solution: "A가 혼자 6개를 만든 뒤 두 팀이 20개를 만듭니다. 남은 14개에 A 혼자 7분이 걸리므로 총 3 + 4 + 7 = 14분입니다.",
+  },
+  "T3-c": {
+    prompt: "제품 12개를 개당 4천 원에 구입했습니다. 8개는 개당 7천 원에, 2개는 개당 5천 원에 팔았습니다. 나머지 2개는 공급처에 반품해 개당 3천 원을 돌려받았습니다. 전체 배송비는 7천 원입니다. 순이익은 얼마입니까?",
+    answer: "17,000원",
+    solution: "천 원 단위로 판매 수입은 8 × 7 + 2 × 5, 환급은 2 × 3입니다. 구입비와 배송비를 빼면 56 + 10 + 6 − 48 − 7 = 17입니다.",
+  },
+};
+
+const revisedExam = EXAM.map(item => transferItems[item.id] ? { ...item, ...transferItems[item.id] } : item);
+
+export function examItems(version = 1) {
+  if (version === 1) return EXAM;
+  if (version === CURRENT_EXAM_VERSION) return revisedExam;
+  throw Error("지원하지 않는 시험 문항판입니다.");
+}
 
 export const EFFICACY = [
   "조건·수치 관계 문제에서 수량의 관계를 식으로 나타낼 수 있다.",
