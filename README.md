@@ -8,7 +8,7 @@ AI 추천·설명으로 답을 고른 뒤, **AI 없이 직접 푸는 수행**과
 |---|---|---|
 | 참가자 | [참가자 화면](https://minestero00.github.io/hci/) | 기본 주소는 팀 체험입니다. 사람 파일럿·본 실험에는 연구자가 만든 참여 링크를 사용합니다. |
 | 개정판 체험 | [단계별 힌트 실험](https://minestero00.github.io/hci/pilot.html) | [힌트형](https://minestero00.github.io/hci/pilot.html?condition=hint)과 [완성 풀이형](https://minestero00.github.io/hci/pilot.html?condition=solution) 화면을 확인하는 체험입니다. 실제 수집은 연구자 작업실에서 만든 참여 링크를 사용합니다. |
-| 개정판 연구자 | [단계별 힌트 작업실](https://minestero00.github.io/hci/pilot-research.html) | 참여 링크, 데이터 수신, 블라인드 채점, 분석 CSV를 관리합니다. [참가자 화면·수집 운영](docs/hints-pilot.md) |
+| 개정판 연구자 | [단계별 힌트 작업실](https://minestero00.github.io/hci/pilot-research.html) | 참여 링크, 데이터 수신, 블라인드 채점, 분석 CSV를 관리합니다. [표·흐름도 요약본](docs/hints-pilot-overview.md) · [실험 설계·수집 상세본](docs/hints-pilot.md) |
 | 개정판 가이드 | [참가자 진행 가이드](https://minestero00.github.io/hci/pilot-guide.html) · [연구자 운영 가이드](https://minestero00.github.io/hci/pilot-research-guide.html) | 참가자는 실험 시작 화면에서 가이드를 열고 같은 참여 링크로 돌아갈 수 있습니다. |
 | 연구자 | [연구자 작업실](https://minestero00.github.io/hci/research.html) | 허용된 Google 계정으로 로그인하고 참여 링크·수집·채점·분석 메뉴를 사용합니다. |
 | 개발자 | [로컬 실행](#로컬에서-실행하기) | 기본 자동 수집이 꺼진 로컬 참가자 화면부터 확인합니다. |
