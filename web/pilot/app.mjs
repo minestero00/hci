@@ -140,7 +140,7 @@ function welcome() {
   else if (condition) guide.searchParams.set("condition", condition);
   const details = study && config ? `<section class="consent-info" aria-labelledby="data-title">
     <h2 id="data-title">참여와 응답 저장</h2>
-    <p>참여는 자발적이며 언제든 중단할 수 있습니다.</p>
+    <p>참여는 자발적이며 언제든 중단할 수 있습니다. 남긴 자료의 철회도 따로 요청할 수 있습니다.</p>
     <p>연구팀은 배경 응답, 답·풀이, 점수 예상·설문, 시도·힌트 기록과 문항별 시간을 저장합니다. 이름은 묻지 않습니다.</p>
     <dl><div><dt>문의</dt><dd>${escape(config.policy.contact)}</dd></div><div><dt>보관</dt><dd>${escape(config.policy.retention)}</dd></div><div><dt>철회</dt><dd>${escape(config.policy.withdrawal)}</dd></div></dl></section>` : "";
   return panel(study ? "연구 참여 안내" : "실험 체험", study ?
@@ -285,7 +285,17 @@ function doneScreen() {
   return panel(batchId ? "참여를 완료했어요." : "체험을 완료했어요.", "",
     `${session.allocation ? `<p class="fineprint">참여 코드 ${escape(session.allocation.participantCode)}</p>` : ""}
     <div class="answer-key">${solutions.map(([title, items]) => `<details><summary>${title} 정답·풀이</summary><ol>${items.map(item =>
-      `<li><p>${item.prompt}</p><strong>${item.answer}</strong><p>${item.solution}</p></li>`).join("")}</ol></details>`).join("")}</div>`);
+      `<li><p>${item.prompt}</p><strong>${item.answer}</strong><p>${item.solution}</p></li>`).join("")}</ol></details>`).join("")}
+      ${batchId && config ? `<details><summary>자료 철회 안내</summary><p>${escape(config.policy.withdrawal)}</p><p>${escape(config.policy.contact)}</p></details>` : ""}</div>`);
+}
+
+function stoppedScreen() {
+  const withdrawn = session.status === "withdrawn";
+  if (!serverConfirmed()) return panel(withdrawn ? "철회 요청을 저장하고 있어요." : "참여 중단을 저장하고 있어요.", "", "");
+  const notice = `<p class="fineprint">${escape(config?.policy?.withdrawal)}</p>`;
+  if (withdrawn) return panel("자료 철회 요청이 접수됐어요.", "연구팀이 안내된 절차에 따라 처리합니다.", notice);
+  return panel("참여를 중단했어요.", "지금까지 남긴 응답은 참여 안내에 따라 보관합니다.",
+    `${notice}<div class="actions"><button type="button" class="secondary" id="request-withdrawal">자료 철회 요청</button></div>`);
 }
 
 function render(focus = "screen-title") {
@@ -296,19 +306,18 @@ function render(focus = "screen-title") {
     reviewChoice, examIntro: () => introduction(step.kind), exam: question, postEstimate: () => scoreScreen(step.kind),
     efficacyPost: () => survey(step.kind), usefulness: () => survey(step.kind), done: doneScreen,
   };
-  const withdrawn = session.status === "withdrawn";
+  const endedEarly = session.status === "stopped" || session.status === "withdrawn";
   const body = batchId && !upload && session.index > 0 ? panel("저장된 응답을 확인하고 있습니다.", "",
     session.status === "running" ? '<button class="secondary" type="button" id="retry-resume">다시 연결</button>' : "") :
-    withdrawn ? panel(serverConfirmed() ? "참여 중단을 기록했습니다." : "참여 중단을 저장하고 있어요.",
-      serverConfirmed() ? escape(config?.policy?.withdrawal) : "", "") : screens[step.kind](step);
+    endedEarly ? stoppedScreen() : screens[step.kind](step);
   const connectionNote = batchId ? `<div id="connection-message" class="status-note" role="status" tabindex="-1">${escape(message)}</div>
     <div id="network-status" class="status-note" hidden><span id="network-label" role="status"></span></div>` : "";
   const finish = batchId && upload && step.kind !== "consent" && session.status === "running" ?
-    '<footer class="participant-footer"><button type="button" class="text-action" id="withdraw">참여 중단</button></footer>' : "";
+    '<footer class="participant-footer"><button type="button" class="text-action" id="stop-participation">참여 중단</button></footer>' : "";
   document.querySelector(".demo-label").textContent = batchId ? ({
     technical: "기술 검증", pilot: "파일럿 참여", study: "연구 참여",
   }[config?.mode] ?? "연구 참여") : "체험용";
-  const showProgress = !withdrawn && step.kind !== "consent" && step.kind !== "done";
+  const showProgress = !endedEarly && step.kind !== "consent" && step.kind !== "done";
   main.innerHTML = (showProgress ? progress(step) : "") + connectionNote + body + finish;
   updateClock();
   updateNetworkNote();
@@ -440,16 +449,29 @@ main.addEventListener("submit", event => {
 
 function bindAssignment() {
   return perform(async () => {
-    const assignment = await upload.assignment(session);
-    applyAssignment(session, assignment, Date.now());
-    commit();
+    try {
+      const assignment = await upload.assignment(session);
+      if (session.status !== "running") return;
+      applyAssignment(session, assignment, Date.now());
+      commit();
+    } catch (error) {
+      if (session.status === "running") throw error;
+    }
   });
 }
 
 main.addEventListener("click", event => {
   if (event.target.id === "retry-notice") perform(showNotice);
   if (event.target.id === "retry-resume") perform(openParticipation);
-  if (event.target.id === "withdraw" && window.confirm("지금 참여를 중단할까요? 이후 문제는 진행하지 않습니다.")) {
+  if (event.target.id === "stop-participation" && session.status === "running" &&
+      window.confirm("참여를 중단할까요? 지금까지 남긴 응답은 보관됩니다.")) {
+    session.status = "stopped";
+    session.stoppedAt = Date.now();
+    commit();
+    render();
+  }
+  if (event.target.id === "request-withdrawal" && session.status === "stopped" && serverConfirmed() &&
+      window.confirm("지금까지 남긴 응답의 철회를 요청할까요?")) {
     session.status = "withdrawn";
     session.withdrawnAt = Date.now();
     commit();

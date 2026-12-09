@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { toCSV } from "../web/core.mjs";
 import { CURRENT_EXAM_VERSION, examItems } from "../web/pilot/content.mjs";
-import { makeTables, parseExclusionCSV, parseGradeCSV, replaceGradeFile } from "../web/pilot/research-data.mjs";
+import { makeTables, parseExclusionCSV, parseGradeCSV, parseMissingCSV, replaceGradeFile } from "../web/pilot/research-data.mjs";
 import { steps } from "../web/pilot/session.mjs";
 import { baselineFixture, finishFixture, startFixture } from "./hint-fixtures.mjs";
 
@@ -74,4 +74,35 @@ test("only one independent problem per area is revised and participant and blind
     assert.equal(blind.correct_answer, displayed.answer);
     assert.equal(tables.participants[0].exam_version, version);
   }
+});
+
+test("unconfirmed reports and stopping preserve usable scores, while confirmed exclusions and missing items remove eligibility", () => {
+  const session = finishFixture(baselineFixture(startFixture(crypto.randomUUID())), {
+    condition: "hint", order: ["relations", "rates", "costs"], sequence: 1, participantCode: "test",
+  });
+  session.status = "stopped";
+  session.stoppedAt = 4000;
+  session.responses.background.priorExposure = "unsure";
+  session.responses.usefulness.external = "yes";
+  const rows = makeTables([session]);
+  const scores = new Map(rows.blind.map(row => [row.response_id, 2]));
+  const grades = { first: scores, second: scores };
+  const participant = makeTables([session], grades).participants[0];
+  assert.equal(participant.primary_ready, 1);
+  assert.equal(participant.stopped_at_ms, 4000);
+  assert.match(participant.data_flags, /prior_exposure_unconfirmed.*reported_external_tool/);
+
+  const confirmed = new Map([[session.id, "confirmed_external_tool"]]);
+  assert.equal(makeTables([session], grades, confirmed).participants[0].primary_ready, 0);
+  const item = rows.items.find(row => row.source === "exam");
+  const missing = parseMissingCSV(toCSV([{ response_id: item.response_id, missing_reason: "technical_error" }]), new Set([item.response_id]));
+  const incomplete = makeTables([session], grades, new Map(), missing);
+  const marked = incomplete.items.find(row => row.response_id === item.response_id);
+  assert.equal(marked.final_score, null);
+  assert.equal(marked.missing_reason, "technical_error");
+  assert.equal(incomplete.participants[0].primary_ready, 0);
+  assert.equal(incomplete.blind.some(row => row.response_id === item.response_id), false);
+  const withdrawn = makeTables([session], grades, new Map([[session.id, "withdrawal_requested"]]));
+  assert.equal(withdrawn.participants[0].status, "withdrawn");
+  assert.equal(withdrawn.items.length, 0);
 });

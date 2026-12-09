@@ -4,7 +4,8 @@ import test from "node:test";
 import { assertFails, initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import * as sdk from "firebase/firestore";
 import { allocate, listBatches, listRecords, publishBatch, readBatch, readRecord, saveRecord, setBatchOpen } from "../web/pilot/cloud.mjs";
-import { makeTables } from "../web/pilot/research-data.mjs";
+import { makeTables, replaceGradeFile } from "../web/pilot/research-data.mjs";
+import { loadReview, updateReview } from "../web/pilot/review-store.mjs";
 import { baselineFixture, finishFixture, startFixture } from "./hint-fixtures.mjs";
 
 test("HCI hints rules gate assignments, isolate records and recover the final dataset", { timeout: 90_000 }, async () => {
@@ -59,6 +60,36 @@ test("HCI hints rules gate assignments, isolate records and recover the final da
     assert.equal(data.events.filter(r => r.event === "attempt").length, 18);
     assert.equal(data.items.filter(r => r.result === "timeout").length, 18);
     assert.equal(data.participants[0].e_pre, null);
+
+    const stopped = { ...sessions[6], status: "stopped", revision: sessions[6].revision + 1, stoppedAt: 4000 };
+    await saveRecord(clients[6], batch, stopped, true);
+    assert.equal((await readRecord(clients[6], batch)).status, "stopped");
+    await assert.rejects(saveRecord(clients[6], batch, { ...stopped, status: "running", revision: stopped.revision + 1 }),
+      error => error.code === "permission-denied");
+    const withdrawn = { ...stopped, status: "withdrawn", revision: stopped.revision + 1, withdrawnAt: 4500 };
+    await saveRecord(clients[6], batch, withdrawn, true);
+    assert.equal((await readRecord(clients[6], batch)).withdrawnAt, 4500);
+
+    const reviewPath = db => sdk.doc(db, "hintBatches", batch, "reviews", "current");
+    const id = data.blind.find(row => row.item_id === "B1").response_id;
+    const missingId = data.items.find(row => row.source === "exam").response_id;
+    await Promise.all([
+      updateReview(manager, batch, state => ({ ...state, grades: replaceGradeFile(state.grades, "first", new Map([[id, 2]])) })),
+      updateReview(manager, batch, state => ({ ...state, grades: replaceGradeFile(state.grades, "second", new Map([[id, 0]])) })),
+    ]);
+    await updateReview(manager, batch, state => ({
+      ...state,
+      grades: replaceGradeFile(state.grades, "consensus", new Map([[id, 1]])),
+      missing: new Map([[missingId, "technical_error"]]),
+    }));
+    const review = await loadReview(manager, batch);
+    assert.deepEqual([...review.grades.first], [[id, 2]]);
+    assert.deepEqual([...review.grades.second], [[id, 0]]);
+    assert.deepEqual([...review.grades.consensus], [[id, 1]]);
+    assert.deepEqual([...review.missing], [[missingId, "technical_error"]]);
+    await assertFails(sdk.getDocFromServer(reviewPath(clients[0].db)));
+    await assertFails(sdk.getDocFromServer(reviewPath(visitor)));
+    await assertFails(sdk.setDoc(reviewPath(clients[0].db), { payload: "{}", updatedAt: sdk.serverTimestamp() }));
   } finally {
     await env.cleanup();
   }

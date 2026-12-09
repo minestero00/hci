@@ -2,26 +2,27 @@ import { toCSV } from "../core.mjs";
 import { agreement } from "../crt/research-tools.mjs";
 import { connect, isResearcher, listBatches, listRecords, publishBatch, setBatchOpen } from "./cloud.mjs";
 import { CURRENT_EXAM_VERSION } from "./content.mjs";
-import { makeTables, parseExclusionCSV, parseGradeCSV, replaceGradeFile } from "./research-data.mjs";
+import { isWithdrawn, makeTables, parseExclusionCSV, parseGradeCSV, parseMissingCSV, replaceGradeFile } from "./research-data.mjs";
+import { emptyReview, loadReview, reviewPayload, updateReview } from "./review-store.mjs";
 
 const labels = { technical: "기술 검증", pilot: "사람 파일럿", study: "본 실험" };
 const main = document.querySelector("#main");
 const escape = value => String(value ?? "").replace(/[&<>"']/g, char => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 })[char]);
-let conn, batches = [], selected = null, sessions = [], grades = {}, issues = [];
-let exclusions = new Map();
+let conn, batches = [], selected = null, sessions = [], review = emptyReview(), issues = [];
 let message = "", busy = false;
 
 const button = (id, label, options = "") => `<button class="secondary" type="button" id="${id}" ${options}>${label}</button>`;
 const selectedBatch = () => batches.find(batch => batch.id === selected);
-const data = () => makeTables(sessions, grades, exclusions);
-const count = status => sessions.filter(session => session.status === status).length;
+const data = () => makeTables(sessions, review.grades, review.exclusions, review.missing);
+const count = (tables, status) => tables.participants.filter(row => row.status === status).length;
 
 function dashboard() {
   const batch = selectedBatch();
   const link = batch && new URL(`./pilot.html?batch=${batch.id}`, location.href).href;
   const tables = data();
+  const { grades } = review;
   const pairs = agreement(Object.fromEntries(tables.items.filter(row => row.rater_1 !== null && row.rater_2 !== null).map(row => [
     row.response_id, { rater1: { score: row.rater_1 }, rater2: { score: row.rater_2 } },
   ])));
@@ -47,18 +48,24 @@ function dashboard() {
     </details></section>
     ${batch ? `<section class="panel"><h2>수집 현황</h2>
       <dl class="facts"><div><dt>참여 시작</dt><dd>${sessions.length}</dd></div><div><dt>배정됨</dt><dd>${sessions.filter(s => s.allocation).length}</dd></div>
-      <div><dt>진행 중</dt><dd>${count("running")}</dd></div><div><dt>완료</dt><dd>${count("completed")}</dd></div><div><dt>철회</dt><dd>${count("withdrawn")}</dd></div></dl>
+      <div><dt>진행 중</dt><dd>${count(tables, "running")}</dd></div><div><dt>완료</dt><dd>${count(tables, "completed")}</dd></div>
+      <div><dt>중단</dt><dd>${count(tables, "stopped")}</dd></div><div><dt>철회 요청</dt><dd>${count(tables, "withdrawn")}</dd></div></dl>
       ${issues.length ? `<p class="input-error">불러오지 못한 응답 ${issues.length}건 · ${escape(issues[0])}</p>` : ""}
       <div class="research-actions">${button("raw", "보관 JSON", sessions.length ? "" : "disabled")}
       ${button("participants", "참가자·지표 CSV", sessions.length ? "" : "disabled")}${button("items", "문항·채점 CSV", tables.items.length ? "" : "disabled")}
       ${button("learning", "학습 문항 CSV", tables.learning.length ? "" : "disabled")}${button("events", "시도·힌트 CSV", tables.events.length ? "" : "disabled")}</div>
       <details class="batch-form"><summary>연구자 확인 제외 사유</summary>
-        <p class="fineprint">중복 duplicate · 기술 오류 technical_error · 기존 노출 prior_exposure · 확인된 외부 도구 confirmed_external_tool</p>
+        <p class="fineprint">중복 duplicate · 기술 오류 technical_error · 기존 노출 prior_exposure · 확인된 외부 도구 confirmed_external_tool · 철회 요청 withdrawal_requested</p>
         <div class="research-actions">${button("exclusion-template", "제외 사유 양식", sessions.length ? "" : "disabled")}
         <label class="field" for="exclusions">제외 사유 CSV <input id="exclusions" type="file" accept=".csv,text/csv" ${sessions.length ? "" : "disabled"}></label></div>
+      </details>
+      <details class="batch-form"><summary>문항 결측 판정</summary>
+        <p class="fineprint">기술 오류로 채점할 수 없는 문항은 technical_error를 입력하세요.</p>
+        <div class="research-actions">${button("missing-template", "문항 결측 양식", tables.items.length ? "" : "disabled")}
+        <label class="field" for="missing">문항 결측 CSV <input id="missing" type="file" accept=".csv,text/csv" ${tables.items.length ? "" : "disabled"}></label></div>
       </details></section>
     <section class="panel"><h2>독립 블라인드 채점</h2>
-      <p class="lead">두 채점자는 각자 응답을 채점하고 점수 양식을 제출하세요. 불일치에는 합의 점수를 입력합니다.</p>
+      <p class="lead">두 채점자는 각자 응답을 채점하세요. 파일을 올리면 Firebase에 저장됩니다. 불일치에는 합의 점수를 입력합니다.</p>
       <div class="research-actions">${button("blind", "블라인드 응답 CSV", tables.blind.length ? "" : "disabled")}
       ${button("grade-template", "점수 양식 CSV", tables.blind.length ? "" : "disabled")}</div>
       <div class="research-fields">${[["first", "채점자 1"], ["second", "채점자 2"], ["consensus", "합의"]].map(([key, label]) =>
@@ -82,17 +89,13 @@ function render() {
 async function refresh(batchId = selected) {
   const nextBatches = await listBatches(conn);
   const nextSelected = nextBatches.some(batch => batch.id === batchId) ? batchId : null;
-  const results = nextSelected ? await listRecords(conn, nextSelected) : { sessions: [], errors: [] };
-  if (nextSelected !== selected) resetReviews();
+  const [results, nextReview] = nextSelected ? await Promise.all([listRecords(conn, nextSelected), loadReview(conn, nextSelected)]) :
+    [{ sessions: [], errors: [] }, emptyReview()];
   batches = nextBatches;
   selected = nextSelected;
   sessions = results.sessions;
   issues = results.errors;
-}
-
-function resetReviews() {
-  grades = {};
-  exclusions = new Map();
+  review = nextReview;
 }
 
 async function perform(task, { focus = true, renderAfterError = true } = {}) {
@@ -152,7 +155,7 @@ main.addEventListener("click", event => {
       batches = [];
       selected = null;
       sessions = [];
-      resetReviews();
+      review = emptyReview();
       issues = [];
     });
   } else if (id === "refresh") {
@@ -168,12 +171,26 @@ main.addEventListener("click", event => {
   } else if (id === "copy") {
     perform(async () => { await navigator.clipboard.writeText(document.getElementById("share-url").value); message = "참여 링크를 복사했습니다."; });
   } else if (id === "raw" && selected) {
-    const review = Object.fromEntries(Object.entries(grades).map(([role, scores]) => [role, Object.fromEntries(scores)]));
-    download("raw.json", JSON.stringify({ batch: selectedBatch(), sessions, review, exclusions: Object.fromEntries(exclusions) }, null, 2), "application/json");
+    const tables = data();
+    const retained = new Set(tables.items.map(row => row.response_id));
+    const keep = scores => new Map([...scores].filter(([responseId]) => retained.has(responseId)));
+    const archiveReview = reviewPayload({
+      grades: Object.fromEntries(Object.entries(review.grades).map(([role, scores]) => [role, keep(scores)])),
+      exclusions: review.exclusions,
+      missing: keep(review.missing),
+    });
+    const archiveSessions = sessions.map(session => isWithdrawn(session, review.exclusions)
+      ? { id: session.id, status: "withdrawn", participantCode: session.allocation?.participantCode, withdrawnAt: session.withdrawnAt }
+      : session);
+    download("raw.json", JSON.stringify({ batch: selectedBatch(), sessions: archiveSessions, review: archiveReview }, null, 2), "application/json");
   } else if (id === "exclusion-template" && selected) {
     download("exclusion-template.csv", toCSV(sessions.map(session => ({
       session_id: session.id,
-      exclusion_reason: exclusions.get(session.id) ?? "",
+      exclusion_reason: review.exclusions.get(session.id) ?? "",
+    }))), "text/csv;charset=UTF-8");
+  } else if (id === "missing-template" && selected) {
+    download("missing-template.csv", toCSV(data().items.map(row => ({
+      response_id: row.response_id, missing_reason: review.missing.get(row.response_id) ?? "",
     }))), "text/csv;charset=UTF-8");
   } else if (["participants", "items", "learning", "events", "blind", "grade-template"].includes(id) && selected) {
     const tables = data();
@@ -192,7 +209,7 @@ main.addEventListener("submit", event => {
     selected = id;
     sessions = [];
     issues = [];
-    resetReviews();
+    review = emptyReview();
     message = "배정표가 열렸습니다.";
   }, { renderAfterError: false });
 });
@@ -206,19 +223,51 @@ main.addEventListener("change", event => {
   const file = event.target.files?.[0];
   if (event.target.id === "exclusions" && file) {
     perform(async () => {
-      exclusions = parseExclusionCSV(await file.text(), new Set(sessions.map(session => session.id)));
-      message = "제외 사유를 참가자·지표 CSV에 반영했습니다.";
+      const input = parseExclusionCSV(await file.text(), new Set(sessions.map(session => session.id)));
+      review = await updateReview(conn, selected, saved => {
+        const exclusions = new Map(saved.exclusions);
+        for (const [id, reason] of input) {
+          if (exclusions.get(id) === "withdrawal_requested" && reason !== "withdrawal_requested") throw Error("기록된 철회 요청은 CSV로 해제할 수 없습니다.");
+          if (reason) exclusions.set(id, reason);
+          else exclusions.delete(id);
+        }
+        return { ...saved, exclusions };
+      });
+      message = "제외 사유를 Firebase에 저장하고 참가자·지표 CSV에 반영했습니다.";
+    });
+  }
+  if (event.target.id === "missing" && file) {
+    perform(async () => {
+      const input = parseMissingCSV(await file.text(), new Set(data().items.map(row => row.response_id)));
+      review = await updateReview(conn, selected, saved => {
+        const missing = new Map(saved.missing);
+        for (const [id, reason] of input) {
+          if (reason) missing.set(id, reason);
+          else missing.delete(id);
+        }
+        return { ...saved, missing };
+      });
+      message = "문항 결측을 Firebase에 저장하고 문항·채점 CSV에 반영했습니다.";
     });
   }
   if (role && file) {
     perform(async () => {
       const scores = parseGradeCSV(await file.text(), new Set(data().blind.map(row => row.response_id)));
-      const previousConsensus = grades.consensus?.size ?? 0;
-      grades = replaceGradeFile(grades, role, scores);
-      const invalidated = previousConsensus - (grades.consensus?.size ?? 0);
+      const previousConsensus = review.grades.consensus?.size ?? 0;
+      review = await updateReview(conn, selected, saved => {
+        if (role === "consensus") {
+          for (const [id, value] of scores) {
+            if (value !== null && ["first", "second"].some(rater => saved.grades[rater]?.get(id) !== review.grades[rater]?.get(id))) {
+              throw Error("서버의 독립 점수가 변경됐습니다. 새로고침 후 합의를 확인하세요.");
+            }
+          }
+        }
+        return { ...saved, grades: replaceGradeFile(saved.grades, role, scores) };
+      });
+      const invalidated = previousConsensus - (review.grades.consensus?.size ?? 0);
       message = role !== "consensus" && invalidated > 0
-        ? `채점 점수를 불러왔습니다. 독립 점수가 바뀐 응답 ${invalidated}건의 합의를 다시 확인해 주세요.`
-        : "채점 점수를 불러왔습니다. 문항·채점 CSV에 반영됩니다.";
+        ? `채점 점수를 Firebase에 저장했습니다. 독립 점수가 바뀐 응답 ${invalidated}건의 합의를 다시 확인해 주세요.`
+        : "채점 점수를 Firebase에 저장했습니다.";
     });
   }
 });

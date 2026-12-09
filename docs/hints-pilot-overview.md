@@ -30,6 +30,6 @@ flowchart TB
 
 **주 지표**는 시험 전 예상 점수와 채점 후 실제 점수의 차이를 영역별로 절댓값으로 바꿔 평균한 값이다. 작을수록 영역별 예상이 실제 점수에 가깝다.
 
-**수집 경로**는 작업실에서 발급한 참여 링크 → 참가자 자동 제출 → Firebase → 연구자 작업실이다. 연구자는 Firebase 기록에서 블라인드 채점용 CSV를 받고, 독립 채점과 합의를 반영해 분석용 CSV를 만든다.
+**수집 경로**는 작업실에서 발급한 참여 링크 → 참가자 자동 제출 → Firebase → 연구자 작업실이다. 연구자는 블라인드 채점용 CSV를 받고, 독립 점수·합의·결측 판정을 Firebase에 저장해 분석용 CSV에 반영한다.
 
 [실험 설계·수집·채점 상세본](hints-pilot.md) · [참가자 가이드](https://minestero00.github.io/hci/pilot-guide.html) · [연구자 운영 가이드](https://minestero00.github.io/hci/pilot-research-guide.html)

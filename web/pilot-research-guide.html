@@ -51,7 +51,7 @@
         <section class="panel guide-section" id="collect">
           <h2>수집 확인</h2>
           <ol class="guide-list">
-            <li>작업실에서 배정표를 고르고 <strong>새로고침</strong>을 눌러 진행·완료·철회 수를 확인합니다.</li>
+            <li>작업실에서 배정표를 고르고 <strong>새로고침</strong>을 눌러 진행·완료·중단·철회 요청 인원을 확인합니다.</li>
             <li>참가자의 완료 화면에는 <strong>서버 수신을 확인했습니다</strong>가 표시됩니다. 참가자는 같은 브라우저로 이어서 참여할 수 있습니다.</li>
             <li>모집을 마치면 <strong>접수 닫기</strong>를 사용합니다. 배정을 받은 사람은 이어서 참여할 수 있습니다.</li>
           </ol>
@@ -65,7 +65,7 @@
           <ol class="guide-list">
             <li><strong>블라인드 응답 CSV</strong>와 <strong>점수 양식 CSV</strong>를 두 채점자에게 각각 전달합니다.</li>
             <li>각 채점자는 답과 풀이를 보고 문항마다 0·1·2점을 입력합니다. 작성한 두 파일을 역할에 맞춰 올립니다.</li>
-            <li>점수가 다른 문항은 합의 점수를 올립니다. 독립 점수나 합의를 바꿨다면 반영 건수와 최종 점수를 확인합니다.</li>
+            <li>점수가 다른 문항은 합의 점수를 올립니다. 점수는 Firebase에 저장되며 같은 배정표를 다시 열면 불러옵니다.</li>
           </ol>
         </section>
         <section class="panel guide-section" id="export">
@@ -74,9 +74,9 @@
             <div><dt>참가자·지표 CSV</dt><dd>예상·실제 점수와 영역별 예상 오차, 복습 선택, 설문, 분석 적격 여부</dd></div>
             <div><dt>문항·채점 CSV</dt><dd>답·풀이, 시간 만료·미응답, 독립 점수와 합의 점수</dd></div>
             <div><dt>학습 문항·시도·힌트 CSV</dt><dd>학습 시간, 정오, 제출·힌트 표시 횟수와 시각</dd></div>
-            <div><dt>보관 JSON</dt><dd>선택한 배정표의 Firebase 응답과 작업실에 불러온 채점·제외 자료</dd></div>
+            <div><dt>보관 JSON</dt><dd>선택한 배정표의 Firebase 응답과 서버에 저장한 채점·제외·결측 판정</dd></div>
           </dl>
-          <p class="fineprint">채점과 제외 파일을 가져온 뒤 최종 CSV를 저장하세요. 다음에 작업을 이어갈 때 원본 채점·제외 파일을 다시 불러올 수 있습니다.</p>
+          <p class="fineprint">문항 결측이나 연구자가 확인한 제외 사유가 있으면 해당 양식을 올린 뒤 최종 CSV를 저장하세요.</p>
         </section>
       </div>
     </div>

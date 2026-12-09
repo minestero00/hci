@@ -28,9 +28,11 @@ function itemResponse(session, item) {
   return null;
 }
 
-function scoredResponse(session, item, grades) {
+function scoredResponse(session, item, grades, missing) {
   const response = itemResponse(session, item);
   const id = responseId(session, item.id);
+  const missingReason = missing.get(id);
+  if (missingReason) return { id, missingReason, score: null, first: null, second: null, consensus: null };
   const empty = response && !response.answer?.trim() && !response.explanation?.trim();
   const first = grades.first?.get(id) ?? null;
   const second = grades.second?.get(id) ?? null;
@@ -75,8 +77,16 @@ export function replaceGradeFile(grades, role, scores) {
 
 export function parseExclusionCSV(text, validIds) {
   return readTwoColumnCSV(text, "session_id,exclusion_reason",
-    /^"?([a-f0-9-]{36})"?,\s*"?(technical_error|duplicate|prior_exposure|confirmed_external_tool)?"?$/, validIds);
+    /^"?([a-f0-9-]{36})"?,\s*"?(technical_error|duplicate|prior_exposure|confirmed_external_tool|withdrawal_requested)?"?$/, validIds);
 }
+
+export function parseMissingCSV(text, validIds) {
+  return readTwoColumnCSV(text, "response_id,missing_reason",
+    /^"?([a-f0-9-]+-[BT][1-3](?:-[abc])?)"?,\s*"?(technical_error)?"?$/, validIds);
+}
+
+export const isWithdrawn = (session, exclusions) => session.status === "withdrawn" ||
+  exclusions.get(session.id) === "withdrawal_requested";
 
 const rubric = "2점: 정답과 타당한 풀이 · 1점: 정답만 또는 타당한 풀이에서 단순 계산 실수 1개 · 0점: 타당한 풀이가 없는 오답·정답과 모순되는 오개념";
 const columns = (prefix, values) => Object.fromEntries(areas.map((area, i) => [`${prefix}_${area}`, values[i]]));
@@ -96,19 +106,20 @@ function participantRow(session, items, exclusion) {
   const knownExposure = r.background?.priorExposure;
   const efficacyPre = scale(r, "efficacyPre", 3), efficacyPost = scale(r, "efficacyPost", 3), usefulness = scale(r, "usefulness", 6);
   const remarks = [];
-  if (session.status === "withdrawn") remarks.push("withdrawn");
   if (!eligible) remarks.push("eligibility_unconfirmed");
-  if (knownExposure !== "no") remarks.push(knownExposure === "yes" ? "prior_exposure" : "prior_exposure_unconfirmed");
-  if (r.usefulness?.external === "yes") remarks.push("reported_external_tool");
+  if (knownExposure === "yes") remarks.push("prior_exposure");
   if (!session.condition) remarks.push("unassigned");
   if (p1Total === null) remarks.push("missing_prediction");
   if (aTotal === null) remarks.push("missing_or_ungraded_exam");
   if (exclusion) remarks.push(exclusion);
+  const primaryReady = remarks.length === 0;
+  if (knownExposure !== "yes" && knownExposure !== "no") remarks.push("prior_exposure_unconfirmed");
+  if (r.usefulness?.external === "yes") remarks.push("reported_external_tool");
   return {
     session_id: session.id, participant_code: session.allocation?.participantCode, cohort: session.mode, exam_version: session.examVersion ?? 1,
     condition: session.condition, sequence: session.allocation?.sequence, area_order: session.order, exam_order: session.examOrder,
     status: session.status, started_at_ms: session.createdAt, allocation_at_ms: session.allocation?.assignedAt,
-    withdrawn_at_ms: session.withdrawnAt, last_server_update: session.serverUpdatedAt,
+    stopped_at_ms: session.stoppedAt, withdrawn_at_ms: session.withdrawnAt, last_server_update: session.serverUpdatedAt,
     step: activeItem(session), responses: Object.keys(r).length,
     consent: r.consent?.consent === "on" ? 1 : 0, eligible: eligible ? 1 : 0, prior_exposure: knownExposure,
     ...columns("p_base", baseline), ...columns("a_base", baseActual),
@@ -120,58 +131,59 @@ function participantRow(session, items, exclusion) {
     ...scaleColumns("efficacy_pre", efficacyPre), ...scaleColumns("efficacy_post", efficacyPost), ...scaleColumns("usefulness", usefulness),
     efficacy_pre_mean: average(efficacyPre, 3), efficacy_post_mean: average(efficacyPost, 3), usefulness_mean: average(usefulness, 6),
     external_tool_report: r.usefulness?.external, comment: r.usefulness?.comment, exclusion_reason: exclusion,
-    primary_ready: remarks.length === 0 ? 1 : 0, data_flags: [...new Set(remarks)].join("|"),
+    primary_ready: primaryReady ? 1 : 0, data_flags: [...new Set(remarks)].join("|"),
   };
 }
 
-export function makeTables(sessions, grades = {}, exclusions = new Map()) {
+export function makeTables(sessions, grades = {}, exclusions = new Map(), missing = new Map()) {
   const participants = [], blind = [], items = [], learning = [], events = [];
   for (const session of sessions) {
     const id = session.id;
-    const scored = [];
-    if (session.status !== "withdrawn") {
-      for (const item of [...BASELINE, ...examItems(session.examVersion)]) {
-        const result = scoredResponse(session, item, grades);
-        const row = {
-          session_id: id, response_id: result.id, item_id: item.id, area: item.area,
-          source: item.id.startsWith("B") ? "baseline" : "exam", answer: result.response?.answer, explanation: result.response?.explanation,
-          result: result.response ? result.response.reason ?? "submitted" : "missing",
-          started_at_ms: result.response?.startedAt, submitted_at_ms: result.response?.at ?? result.response?.submittedAt,
-          elapsed_ms: result.response?.elapsedMs, rater_1: result.first, rater_2: result.second, consensus: result.consensus, final_score: result.score,
-        };
-        items.push(row);
-        scored.push(row);
-        if (result.response && !result.empty) blind.push({
-          response_id: result.id, item_id: item.id, question: item.prompt, unit: item.unit,
-          answer: row.answer, explanation: row.explanation, correct_answer: item.answer, expected_work: item.solution, rubric,
-        });
-      }
-      for (const item of LEARNING) {
-        const done = session.responses[item.id];
-        const active = activeItem(session) === item.id ? session.active : null;
-        const seen = done ?? active;
-        if (!seen) continue;
-        const attempts = seen.attempts ?? [], hints = seen.hintExposures ?? [];
-        learning.push({
-          session_id: id, item_id: item.id, area: item.area, started_at_ms: seen.startedAt, deadline_ms: seen.deadline,
-          ended_at_ms: done?.endedAt ?? active?.locked?.at, elapsed_ms: done?.elapsedMs, result: done?.reason ?? active?.locked?.reason ?? "incomplete",
-          attempts: attempts.length, hints_shown: hints.length, first_answer: attempts[0]?.answer, first_correct: attempts[0]?.correct,
-          last_answer: attempts.at(-1)?.answer, last_correct: attempts.at(-1)?.correct,
-        });
-        attempts.forEach((attempt, index) => events.push({
-          session_id: id, item_id: item.id, event: "attempt", sequence: index + 1, at_ms: attempt.at, answer: attempt.answer, correct: attempt.correct,
-        }));
-        hints.forEach(hint => events.push({
-          session_id: id, item_id: item.id, event: "hint_exposed", sequence: hint.stage, at_ms: hint.at,
-        }));
-      }
+    if (isWithdrawn(session, exclusions)) {
+      participants.push({
+        session_id: id, participant_code: session.allocation?.participantCode, cohort: session.mode, status: "withdrawn",
+        withdrawn_at_ms: session.withdrawnAt, last_server_update: session.serverUpdatedAt, primary_ready: 0, data_flags: "withdrawn",
+      });
+      continue;
     }
-    const participant = participantRow(session, scored, exclusions.get(session.id));
-    if (session.status === "withdrawn") {
-      // Keep flow metadata while excluding the participant's research responses from CSV outputs.
-      const { session_id, participant_code, cohort, status, withdrawn_at_ms, last_server_update } = participant;
-      participants.push({ session_id, participant_code, cohort, status, withdrawn_at_ms, last_server_update, primary_ready: 0, data_flags: "withdrawn" });
-    } else participants.push(participant);
+    const scored = [];
+    for (const item of [...BASELINE, ...examItems(session.examVersion)]) {
+      const result = scoredResponse(session, item, grades, missing);
+      const row = {
+        session_id: id, response_id: result.id, item_id: item.id, area: item.area,
+        source: item.id.startsWith("B") ? "baseline" : "exam", answer: result.response?.answer, explanation: result.response?.explanation,
+        result: result.response ? result.response.reason ?? "submitted" : "missing",
+        missing_reason: result.missingReason,
+        started_at_ms: result.response?.startedAt, submitted_at_ms: result.response?.at ?? result.response?.submittedAt,
+        elapsed_ms: result.response?.elapsedMs, rater_1: result.first, rater_2: result.second, consensus: result.consensus, final_score: result.score,
+      };
+      items.push(row);
+      scored.push(row);
+      if (result.response && !result.empty) blind.push({
+        response_id: result.id, item_id: item.id, question: item.prompt, unit: item.unit,
+        answer: row.answer, explanation: row.explanation, correct_answer: item.answer, expected_work: item.solution, rubric,
+      });
+    }
+    for (const item of LEARNING) {
+      const done = session.responses[item.id];
+      const active = activeItem(session) === item.id ? session.active : null;
+      const seen = done ?? active;
+      if (!seen) continue;
+      const attempts = seen.attempts ?? [], hints = seen.hintExposures ?? [];
+      learning.push({
+        session_id: id, item_id: item.id, area: item.area, started_at_ms: seen.startedAt, deadline_ms: seen.deadline,
+        ended_at_ms: done?.endedAt ?? active?.locked?.at, elapsed_ms: done?.elapsedMs, result: done?.reason ?? active?.locked?.reason ?? "incomplete",
+        attempts: attempts.length, hints_shown: hints.length, first_answer: attempts[0]?.answer, first_correct: attempts[0]?.correct,
+        last_answer: attempts.at(-1)?.answer, last_correct: attempts.at(-1)?.correct,
+      });
+      attempts.forEach((attempt, index) => events.push({
+        session_id: id, item_id: item.id, event: "attempt", sequence: index + 1, at_ms: attempt.at, answer: attempt.answer, correct: attempt.correct,
+      }));
+      hints.forEach(hint => events.push({
+        session_id: id, item_id: item.id, event: "hint_exposed", sequence: hint.stage, at_ms: hint.at,
+      }));
+    }
+    participants.push(participantRow(session, scored, exclusions.get(id)));
   }
   blind.sort((a, b) => a.response_id.localeCompare(b.response_id));
   events.sort((a, b) => a.at_ms - b.at_ms);
