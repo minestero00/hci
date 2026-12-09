@@ -58,6 +58,21 @@ export function parseGradeCSV(text, validIds) {
   return new Map([...rows].map(([id, value]) => [id, value === "" ? null : Number(value)]));
 }
 
+export function replaceGradeFile(grades, role, scores) {
+  if (role === "consensus") {
+    for (const [id, score] of scores) {
+      const first = grades.first?.get(id), second = grades.second?.get(id);
+      if (score !== null && (!Number.isInteger(first) || !Number.isInteger(second) || first === second)) {
+        throw Error("독립 점수가 서로 다른 응답만 합의 점수를 입력할 수 있습니다.");
+      }
+    }
+    return { ...grades, consensus: new Map([...scores].filter(([, score]) => score !== null)) };
+  }
+  if (!grades.consensus) return { ...grades, [role]: scores };
+  const consensus = new Map([...grades.consensus].filter(([id]) => grades[role]?.get(id) === scores.get(id)));
+  return { ...grades, [role]: scores, consensus };
+}
+
 export function parseExclusionCSV(text, validIds) {
   return readTwoColumnCSV(text, "session_id,exclusion_reason",
     /^"?([a-f0-9-]{36})"?,\s*"?(technical_error|duplicate|prior_exposure|confirmed_external_tool)?"?$/, validIds);

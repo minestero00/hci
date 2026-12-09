@@ -135,6 +135,9 @@ const panel = (title, note, body) => `<section class="panel sheet">${heading(tit
 
 function welcome() {
   const study = Boolean(batchId);
+  const guide = new URL("./pilot-guide.html", location.href);
+  if (study) guide.searchParams.set("batch", batchId);
+  else if (condition) guide.searchParams.set("condition", condition);
   const details = study && config ? `<section class="consent-info" aria-labelledby="data-title">
     <h2 id="data-title">참여와 응답 저장</h2>
     <p>참여는 자발적이며 언제든 중단할 수 있습니다.</p>
@@ -147,7 +150,7 @@ function welcome() {
       ${details}
       ${study && !config ? '<div class="actions"><button type="button" class="secondary" id="retry-notice">참여 안내 다시 불러오기</button></div>' :
         form(`<label class="check"><input type="checkbox" name="consent" required aria-describedby="support-notice"> 안내를 읽고 ${study ? "연구 참여와 응답 저장" : "체험 참여"}에 동의합니다.</label>`,
-          study ? "참여하기" : "체험 시작")}`);
+          study ? "참여하기" : "체험 시작", `<a class="guide-button secondary" href="${escape(guide.href)}">진행 가이드</a>`)}`);
 }
 
 function background() {

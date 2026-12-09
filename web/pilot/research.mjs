@@ -1,7 +1,8 @@
 import { toCSV } from "../core.mjs";
 import { agreement } from "../crt/research-tools.mjs";
 import { connect, isResearcher, listBatches, listRecords, publishBatch, setBatchOpen } from "./cloud.mjs";
-import { makeTables, parseExclusionCSV, parseGradeCSV } from "./research-data.mjs";
+import { CURRENT_EXAM_VERSION } from "./content.mjs";
+import { makeTables, parseExclusionCSV, parseGradeCSV, replaceGradeFile } from "./research-data.mjs";
 
 const labels = { technical: "기술 검증", pilot: "사람 파일럿", study: "본 실험" };
 const main = document.querySelector("#main");
@@ -62,7 +63,7 @@ function dashboard() {
       ${button("grade-template", "점수 양식 CSV", tables.blind.length ? "" : "disabled")}</div>
       <div class="research-fields">${[["first", "채점자 1"], ["second", "채점자 2"], ["consensus", "합의"]].map(([key, label]) =>
         `<label class="field" for="grade-${key}">${label}${grades[key] ? ` · ${[...grades[key].values()].filter(Number.isFinite).length}건` : ""}
-          <input id="grade-${key}" type="file" accept=".csv,text/csv" data-grade="${key}" ${tables.blind.length ? "" : "disabled"}></label>`).join("")}</div>
+          <input id="grade-${key}" type="file" accept=".csv,text/csv" data-grade="${key}" ${tables.blind.length && (key !== "consensus" || pairs.n) ? "" : "disabled"}></label>`).join("")}</div>
       <p class="fineprint">독립 채점 ${pairs.n}쌍 · 완전 일치 ${pairs.exact === null ? "–" : (pairs.exact * 100).toFixed(1) + "%"} · 선형 가중 카파 ${pairs.weightedKappa === null ? "–" : pairs.weightedKappa.toFixed(3)}</p>
       <p class="fineprint">합의 또는 점수가 필요한 응답 ${tables.blind.filter(row => tables.items.find(item => item.response_id === row.response_id)?.final_score === null).length}건 · 주 지표 계산 가능 ${tables.participants.filter(row => row.primary_ready).length}명</p>
     </section>` : ""}`;
@@ -79,20 +80,19 @@ function render() {
 }
 
 async function refresh(batchId = selected) {
-  batches = await listBatches(conn);
-  if (batchId !== selected) {
-    grades = {};
-    exclusions = new Map();
-  }
-  selected = batches.some(batch => batch.id === batchId) ? batchId : null;
-  if (!selected) {
-    sessions = [];
-    issues = [];
-    return;
-  }
-  const results = await listRecords(conn, selected);
+  const nextBatches = await listBatches(conn);
+  const nextSelected = nextBatches.some(batch => batch.id === batchId) ? batchId : null;
+  const results = nextSelected ? await listRecords(conn, nextSelected) : { sessions: [], errors: [] };
+  if (nextSelected !== selected) resetReviews();
+  batches = nextBatches;
+  selected = nextSelected;
   sessions = results.sessions;
   issues = results.errors;
+}
+
+function resetReviews() {
+  grades = {};
+  exclusions = new Map();
 }
 
 async function perform(task, { focus = true, renderAfterError = true } = {}) {
@@ -152,14 +152,19 @@ main.addEventListener("click", event => {
       batches = [];
       selected = null;
       sessions = [];
-      grades = {};
-      exclusions = new Map();
+      resetReviews();
       issues = [];
     });
   } else if (id === "refresh") {
     perform(async () => { await refresh(); message = "서버 기록을 불러왔습니다."; });
   } else if (id === "toggle") {
-    perform(async () => { await setBatchOpen(conn, selected, !selectedBatch().open); await refresh(); });
+    perform(async () => {
+      const batch = selectedBatch();
+      const open = !batch.open;
+      await setBatchOpen(conn, batch.id, open);
+      batches = batches.map(item => item.id === batch.id ? { ...item, open } : item);
+      message = open ? "접수를 열었습니다." : "접수를 닫았습니다.";
+    });
   } else if (id === "copy") {
     perform(async () => { await navigator.clipboard.writeText(document.getElementById("share-url").value); message = "참여 링크를 복사했습니다."; });
   } else if (id === "raw" && selected) {
@@ -183,7 +188,11 @@ main.addEventListener("submit", event => {
   const { title, mode, count, ...policy } = Object.fromEntries(new FormData(event.target));
   perform(async () => {
     const id = await publishBatch(conn, { title, mode, count: Number(count), policy });
-    await refresh(id);
+    batches = [{ id, title: title.trim(), mode, count: Number(count), examVersion: CURRENT_EXAM_VERSION, open: true }, ...batches];
+    selected = id;
+    sessions = [];
+    issues = [];
+    resetReviews();
     message = "배정표가 열렸습니다.";
   }, { renderAfterError: false });
 });
@@ -203,8 +212,13 @@ main.addEventListener("change", event => {
   }
   if (role && file) {
     perform(async () => {
-      grades[role] = parseGradeCSV(await file.text(), new Set(data().blind.map(row => row.response_id)));
-      message = "채점 점수를 불러왔습니다. 문항·채점 CSV에 반영됩니다.";
+      const scores = parseGradeCSV(await file.text(), new Set(data().blind.map(row => row.response_id)));
+      const previousConsensus = grades.consensus?.size ?? 0;
+      grades = replaceGradeFile(grades, role, scores);
+      const invalidated = previousConsensus - (grades.consensus?.size ?? 0);
+      message = role !== "consensus" && invalidated > 0
+        ? `채점 점수를 불러왔습니다. 독립 점수가 바뀐 응답 ${invalidated}건의 합의를 다시 확인해 주세요.`
+        : "채점 점수를 불러왔습니다. 문항·채점 CSV에 반영됩니다.";
     });
   }
 });

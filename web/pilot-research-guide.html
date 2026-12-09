@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f3f6fa">
+  <meta name="description" content="HCI 학습 실험 배정·수집·채점 운영 가이드">
+  <title>연구자 가이드 · HCI 학습 실험</title>
+  <link rel="stylesheet" href="./pilot/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 이동</a>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <span class="brand"><span class="brand-mark" aria-hidden="true">H</span> HCI 학습 실험</span>
+      <a href="./pilot-research.html">연구자 작업실</a>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <div class="guide-layout">
+      <section class="panel guide-intro">
+        <h1>연구자 가이드</h1>
+        <p class="lead">참여 링크를 만들고, Firebase 응답을 확인한 뒤 채점과 분석 자료를 준비합니다.</p>
+        <div class="actions"><a class="guide-button primary" href="./pilot-research.html">작업실 열기</a></div>
+      </section>
+      <nav class="panel guide-nav" aria-label="가이드 목차">
+        <a href="#prepare">배정표와 링크</a>
+        <a href="#collect">수집 확인</a>
+        <a href="#grade">블라인드 채점</a>
+        <a href="#export">분석 자료</a>
+      </nav>
+      <div class="guide-content">
+        <section class="panel guide-section" id="prepare">
+          <h2>배정표와 링크</h2>
+          <ol class="guide-list">
+            <li>허용된 Google 계정으로 작업실에 로그인합니다.</li>
+            <li><strong>새 배정표 만들기</strong>에서 수집 종류와 준비 인원을 고르고, 확정된 문의처·보관·철회 문구를 입력합니다.</li>
+            <li><strong>링크 복사</strong>로 발급된 참여 링크를 사용합니다. 배정은 참가자가 사전 평가를 마친 뒤 이루어집니다.</li>
+          </ol>
+          <dl class="guide-definitions">
+            <div><dt>기술 검증</dt><dd>팀 내부에서 링크, 배정, 저장을 확인할 때 사용합니다.</dd></div>
+            <div><dt>사람 파일럿</dt><dd>참가자가 안내를 이해하는지, 시간 안에 답과 풀이를 적는지, 점수가 한쪽에 몰리는지 확인합니다.</dd></div>
+            <div><dt>본 실험</dt><dd>파일럿 뒤 문항판, 시간, 채점·제외 기준을 확정한 다음 시작합니다.</dd></div>
+          </dl>
+          <p class="fineprint">배정표는 6명 단위로 만듭니다. 목표 완료 인원과 예상 중도 이탈을 고려해 준비 인원을 정하세요.</p>
+          <div class="guide-links">
+            <a href="./pilot.html?condition=hint">단계별 힌트형 체험</a>
+            <a href="./pilot.html?condition=solution">완성 풀이형 체험</a>
+          </div>
+        </section>
+        <section class="panel guide-section" id="collect">
+          <h2>수집 확인</h2>
+          <ol class="guide-list">
+            <li>작업실에서 배정표를 고르고 <strong>새로고침</strong>을 눌러 진행·완료·철회 수를 확인합니다.</li>
+            <li>참가자의 완료 화면에는 <strong>서버 수신을 확인했습니다</strong>가 표시됩니다. 참가자는 같은 브라우저로 이어서 참여할 수 있습니다.</li>
+            <li>모집을 마치면 <strong>접수 닫기</strong>를 사용합니다. 배정을 받은 사람은 이어서 참여할 수 있습니다.</li>
+          </ol>
+          <details class="guide-details">
+            <summary>수집 상태가 예상과 다를 때</summary>
+            <p>참가자가 열었던 링크의 배정표와 작업실에서 선택한 배정표가 같은지 확인하세요. 참가자 화면이 저장 중이면 같은 창을 열린 상태로 유지하면 연결 복구 뒤 자동으로 재시도합니다.</p>
+          </details>
+        </section>
+        <section class="panel guide-section" id="grade">
+          <h2>블라인드 채점</h2>
+          <ol class="guide-list">
+            <li><strong>블라인드 응답 CSV</strong>와 <strong>점수 양식 CSV</strong>를 두 채점자에게 각각 전달합니다.</li>
+            <li>각 채점자는 답과 풀이를 보고 문항마다 0·1·2점을 입력합니다. 작성한 두 파일을 역할에 맞춰 올립니다.</li>
+            <li>점수가 다른 문항은 합의 점수를 올립니다. 독립 점수나 합의를 바꿨다면 반영 건수와 최종 점수를 확인합니다.</li>
+          </ol>
+        </section>
+        <section class="panel guide-section" id="export">
+          <h2>분석 자료</h2>
+          <dl class="guide-definitions">
+            <div><dt>참가자·지표 CSV</dt><dd>예상·실제 점수와 영역별 예상 오차, 복습 선택, 설문, 분석 적격 여부</dd></div>
+            <div><dt>문항·채점 CSV</dt><dd>답·풀이, 시간 만료·미응답, 독립 점수와 합의 점수</dd></div>
+            <div><dt>학습 문항·시도·힌트 CSV</dt><dd>학습 시간, 정오, 제출·힌트 표시 횟수와 시각</dd></div>
+            <div><dt>보관 JSON</dt><dd>선택한 배정표의 Firebase 응답과 작업실에 불러온 채점·제외 자료</dd></div>
+          </dl>
+          <p class="fineprint">채점과 제외 파일을 가져온 뒤 최종 CSV를 저장하세요. 다음에 작업을 이어갈 때 원본 채점·제외 파일을 다시 불러올 수 있습니다.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

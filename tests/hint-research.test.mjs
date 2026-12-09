@@ -2,9 +2,20 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { toCSV } from "../web/core.mjs";
 import { CURRENT_EXAM_VERSION, examItems } from "../web/pilot/content.mjs";
-import { makeTables, parseExclusionCSV, parseGradeCSV } from "../web/pilot/research-data.mjs";
+import { makeTables, parseExclusionCSV, parseGradeCSV, replaceGradeFile } from "../web/pilot/research-data.mjs";
 import { steps } from "../web/pilot/session.mjs";
 import { baselineFixture, finishFixture, startFixture } from "./hint-fixtures.mjs";
+
+test("replacing an independent grade releases only the changed response's consensus", () => {
+  const first = new Map([["one", 0], ["two", 0], ["agreed", 0]]);
+  const second = new Map([["one", 2], ["two", 2], ["agreed", 0]]);
+  assert.throws(() => replaceGradeFile({ first }, "consensus", new Map([["one", 1]])), /독립 점수/);
+  assert.throws(() => replaceGradeFile({ first, second }, "consensus", new Map([["agreed", 1]])), /독립 점수/);
+  const graded = replaceGradeFile({ first, second }, "consensus", new Map([["one", 1], ["two", 1], ["agreed", null]]));
+  const revised = replaceGradeFile(graded, "first", new Map([["one", 1], ["two", 0], ["agreed", 0]]));
+  assert.deepEqual([...revised.consensus], [["two", 1]]);
+  assert.deepEqual([...graded.consensus], [["one", 1], ["two", 1]]);
+});
 
 test("research exports derive domain errors after grading, preserve ties, and remove withdrawal content", () => {
   const session = finishFixture(baselineFixture(startFixture(crypto.randomUUID())), {
