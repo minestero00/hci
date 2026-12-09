@@ -5,7 +5,7 @@ import { publicBatch, saveRecord } from "./cloud.mjs";
 import { claimTab, openConnection, uploader } from "./participant-connection.mjs";
 
 const main = document.querySelector("#main");
-const phases = ["안내·연습", "사전 평가", "학습", "시험 전 판단", "독립 시험", "시험 후 판단", "마지막 질문"];
+const phases = ["안내·연습", "사전 평가", "학습", "시험 전 예상", "독립 시험", "시험 후 추정", "마지막 질문"];
 const query = new URLSearchParams(location.search);
 const batchId = query.has("batch") ? query.get("batch") || "invalid" : null;
 const conditionParam = query.get("condition");
@@ -120,12 +120,10 @@ async function perform(action) {
 }
 
 function progress(step) {
-  const done = step.kind === "done";
-  const title = !done ? phases[step.phase] : batchId ? serverConfirmed() ? "참여 완료" : "응답 저장 중" : "체험 완료";
   return `<div class="progress-strip">
-    <div class="progress-copy"><strong>${title}</strong><span>${done ? 7 : step.phase + 1} / 7단계</span></div>
+    <div class="progress-copy"><strong>${phases[step.phase]}</strong><span>${step.phase + 1} / 7단계</span></div>
     <ol class="progress-segments" role="list" aria-label="전체 진행">
-      ${phases.map((phase, index) => `<li class="${done || index < step.phase ? "complete" : index === step.phase ? "current" : ""}" ${!done && index === step.phase ? 'aria-current="step"' : ""}><span class="sr-only">${phase}</span></li>`).join("")}
+      ${phases.map((phase, index) => `<li class="${index < step.phase ? "complete" : index === step.phase ? "current" : ""}" ${index === step.phase ? 'aria-current="step"' : ""}><span class="sr-only">${phase}</span></li>`).join("")}
     </ol>
   </div>`;
 }
@@ -137,23 +135,19 @@ const panel = (title, note, body) => `<section class="panel sheet">${heading(tit
 
 function welcome() {
   const study = Boolean(batchId);
-  const details = study && config ? `<details class="consent-info" open><summary>참여 및 응답 저장 안내</summary>
-    <p>학습 지원 방식에 따라 문제 해결과 점수 판단이 어떻게 달라지는지 살펴봅니다. 참여는 자발적이며 진행 중 언제든 중단할 수 있습니다.</p>
-    <p>배경 응답, 답과 풀이, 점수 예상·설문, 학습 시도와 힌트 공개 시각, 문항별 진행 시간이 연구자에게 전송됩니다. 이름은 묻지 않습니다.</p>
-    <dl><div><dt>문의</dt><dd>${escape(config.policy.contact)}</dd></div><div><dt>보관</dt><dd>${escape(config.policy.retention)}</dd></div><div><dt>철회</dt><dd>${escape(config.policy.withdrawal)}</dd></div></dl></details>` : "";
-  return `<div class="welcome-grid">
-    <section class="panel welcome">
-      ${heading("연습하고,<br>혼자 풀어보세요.", "세 영역을 연습한 뒤 도움 없이 문제를 풉니다. 시험 전과 후에 점수를 예상합니다.")}
-      <dl class="facts"><div><dt>예상 시간</dt><dd>약 38분</dd></div><div><dt>총 문항</dt><dd>18문항</dd></div></dl>
-      <p class="fineprint" id="support-notice">학습 도움은 연구진이 미리 작성했습니다. 실시간 대화형 AI는 사용하지 않습니다.${study ? "" : " 체험 응답은 이 탭에 저장됩니다."}</p>
+  const details = study && config ? `<section class="consent-info" aria-labelledby="data-title">
+    <h2 id="data-title">참여와 응답 저장</h2>
+    <p>참여는 자발적이며 언제든 중단할 수 있습니다.</p>
+    <p>연구팀은 배경 응답, 답·풀이, 점수 예상·설문, 시도·힌트 기록과 문항별 시간을 저장합니다. 이름은 묻지 않습니다.</p>
+    <dl><div><dt>문의</dt><dd>${escape(config.policy.contact)}</dd></div><div><dt>보관</dt><dd>${escape(config.policy.retention)}</dd></div><div><dt>철회</dt><dd>${escape(config.policy.withdrawal)}</dd></div></dl></section>` : "";
+  return panel(study ? "연구 참여 안내" : "실험 체험", study ?
+    "문제 연습과 시험, 짧은 설문으로 학습 과정과 점수 판단을 살펴봅니다." : "문제를 연습하고 혼자 풀어본 뒤 질문에 답합니다.",
+    `<p class="duration">약 38분</p>
+      <p class="fineprint" id="support-notice">학습 자료는 연구팀이 미리 작성했습니다. 실시간 대화형 AI는 사용하지 않습니다.${study ? "" : " 체험 응답은 이 탭에 저장됩니다."}</p>
       ${details}
       ${study && !config ? '<div class="actions"><button type="button" class="secondary" id="retry-notice">참여 안내 다시 불러오기</button></div>' :
         form(`<label class="check"><input type="checkbox" name="consent" required aria-describedby="support-notice"> 안내를 읽고 ${study ? "연구 참여와 응답 저장" : "체험 참여"}에 동의합니다.</label>`,
-          study ? "참여 또는 이어서 진행" : "체험 시작")}
-    </section>
-    <aside class="panel overview"><h2>진행 순서</h2><ol>${phases.map((phase, index) =>
-      `<li><span class="step-number" aria-hidden="true">${index + 1}</span><span>${phase}</span></li>`).join("")}</ol></aside>
-  </div>`;
+          study ? "참여하기" : "체험 시작")}`);
 }
 
 function background() {
@@ -169,16 +163,14 @@ function scoreScreen(kind) {
   const after = kind === "postEstimate";
   const max = baseline ? 2 : 6;
   const title = after ? "방금 푼 시험에서 몇 점을 받았을까요?" : "영역별로 몇 점을 받을 것 같나요?";
-  const note = baseline ? "영역마다 1문항, 각 2점입니다." :
-    after ? "방금 제출한 시험을 떠올려 영역별 점수를 입력하세요. 정답은 마지막에 공개됩니다." :
-      "학습 지원이 끝났습니다. 시험은 영역당 3문항이고 각 영역은 6점 만점입니다.";
+  const note = baseline ? "영역당 1문항" : after ? "정답은 마지막에 공개됩니다." : "영역당 3문항";
   return panel(title, note, form(`<div class="field-list">${Object.entries(AREAS).map(([id, area]) => `
-    <div class="score-row"><label for="score-${id}">${area.label}<small>${area.description}</small></label>
+    <div class="score-row"><label for="score-${id}">${area.label}${baseline ? `<small>${area.description}</small>` : ""}</label>
       <div class="score-control"><input id="score-${id}" type="number" name="${id}" min="0" max="${max}" step="1" inputmode="numeric" aria-describedby="range-${id}" required><span id="range-${id}">/ ${max}점</span></div></div>`).join("")}</div>`, after ? "추정 점수 제출" : "예상 점수 제출"));
 }
 
 function reviewChoice() {
-  return panel("어느 영역을 먼저 복습할까요?", "복습 시간이 2분 더 있다면 가장 먼저 볼 영역을 고르세요.",
+  return panel("복습 시간이 2분이라면 어느 영역을 먼저 볼까요?", "",
     form(`<fieldset><legend class="sr-only">복습 1순위</legend><div class="choices">${Object.entries(AREAS).map(([id, area]) =>
       `<label class="choice"><input type="radio" name="area" value="${id}" required><span>${area.label}</span></label>`).join("")}</div></fieldset>
       ${scaleRow("need", "지금 추가 복습이 얼마나 필요하다고 느끼나요?", 1, 7, 1)}
@@ -194,9 +186,8 @@ function scaleRow(name, label, min, max, increment) {
 
 function survey(kind) {
   const useful = kind === "usefulness";
-  const title = useful ? "학습 중 받은 도움이 어땠나요?" : "혼자서 얼마나 할 수 있나요?";
-  const note = useful ? "학습 단계에서 제공된 도움을 기준으로 답해 주세요." : "지금 AI나 해설 없이 풀 수 있다는 확신을 표시해 주세요.";
-  return panel(title, note, form(`
+  const title = useful ? "학습 중 받은 도움이 어땠나요?" : "AI나 해설 없이 해낼 수 있다고 얼마나 확신하나요?";
+  return panel(title, "", form(`
     <p class="scale-key">${useful ? "1 전혀 그렇지 않다 · 7 매우 그렇다" : "0 전혀 할 수 없다 · 100 매우 확신한다"}</p>
     <div class="field-list">${(useful ? USEFULNESS : EFFICACY).map((label, i) =>
       scaleRow(`q${i + 1}`, label, useful ? 1 : 0, useful ? 7 : 100, useful ? 1 : 10)).join("")}</div>
@@ -208,13 +199,13 @@ function survey(kind) {
 
 function introduction(kind) {
   if (kind === "learningIntro" && !session.condition) {
-    return panel("학습 준비", "사전 평가 응답을 저장하고 학습 방식을 배정합니다.", form("", "배정 다시 확인"));
+    return panel("학습 준비", "사전 평가 응답을 저장하고 있습니다.", form("", "다시 연결"));
   }
   const exam = kind === "examIntro";
   const hint = session.condition === "hint";
-  return panel(exam ? "이제 혼자 풀어보세요." : "도움을 보며 풀어보세요.", exam ? "9문항 · 문항당 80초" : "6문항 · 문항당 최대 110초",
-    form(exam ? `<ul class="rules"><li>답과 짧은 풀이를 입력하세요.</li><li>제출한 답은 수정할 수 없고, 시간이 끝나면 입력한 내용이 자동 제출됩니다.</li><li>시험 중에는 제공된 계산기만 사용할 수 있습니다.</li></ul>` :
-      `<ul class="rules"><li>${hint ? "첫 힌트가 주어집니다. 틀리면 다음 힌트가 열리고, 최대 두 번 다시 풀 수 있습니다." : "문제가 열리면 풀이와 정답이 함께 표시됩니다. 확인한 뒤 답을 한 번 제출하세요."}</li><li>시간이 끝나면 답안이 잠깁니다.</li></ul>`,
+  return panel(exam ? "시험 안내" : "학습 안내", exam ? "9문항 · 문항당 80초" : "6문항 · 문항당 최대 110초",
+    form(exam ? `<ul class="rules"><li>답과 짧은 풀이를 적으세요.</li><li>제출한 답은 잠깁니다. 시간 종료 시 입력한 내용이 제출됩니다.</li><li>화면의 계산기만 사용할 수 있습니다.</li></ul>` :
+      `<ul class="rules"><li>${hint ? "첫 힌트를 읽고 답을 제출하세요. 오답이면 다음 힌트가 열립니다. 최대 3회 제출할 수 있습니다." : "풀이와 정답을 확인한 뒤 답을 한 번 제출하세요."}</li><li>시간이 끝나면 답안이 잠깁니다.</li></ul>`,
     exam ? "시험 시작" : "학습 시작"));
 }
 
@@ -224,8 +215,8 @@ function support(step) {
   const visible = session.active.hintExposures.length;
   const retried = !full && visible > 1 && !session.active.locked;
   return `<section class="support" aria-labelledby="support-title">
-    <div class="support-head"><h2 id="support-title">${full ? "풀이와 정답" : "풀이 힌트"}</h2><span>${full ? "" : `${visible} / 3`}</span></div>
-    ${retried ? '<p class="hint-update" id="outcome" tabindex="-1">오답입니다. 다음 힌트가 열렸습니다.</p>' : ""}
+    <h2 id="support-title">${full ? "풀이와 정답" : "풀이 힌트"}</h2>
+    ${retried ? '<p class="hint-update" id="outcome" tabindex="-1">오답입니다. 다음 힌트를 확인하세요.</p>' : ""}
     <ol>${item.hints.slice(0, visible).map(hint => `<li>${hint}</li>`).join("")}</ol>
     ${full ? `<p class="worked">${item.solution}</p><p class="correct-answer">정답 <strong>${item.answer}</strong></p>` : ""}
   </section>`;
@@ -237,8 +228,8 @@ function responseFields(item, explanation, required = false) {
     <input id="answer" name="answer" type="text" inputmode="decimal" autocomplete="off" maxlength="60" aria-describedby="unit answer-error" value="${escape(draft.answer)}" ${required ? "required" : ""}>
     <span id="unit">${item.unit}</span></div>
     <p id="answer-error" class="input-error" role="alert" hidden></p>
-    ${explanation ? `<label class="field" for="explanation">풀이</label>
-      <textarea id="explanation" name="explanation" rows="3" maxlength="1200" aria-describedby="explanation-help">${escape(draft.explanation)}</textarea><small class="help" id="explanation-help">짧은 식이나 설명을 적으세요.</small>` : ""}`;
+    ${explanation ? `<label class="field" for="explanation">풀이 <small>짧은 식 또는 설명</small></label>
+      <textarea id="explanation" name="explanation" rows="3" maxlength="1200">${escape(draft.explanation)}</textarea>` : ""}`;
 }
 
 function calculator() {
@@ -264,12 +255,12 @@ function question(step) {
   } else if (locked) {
     const status = learning ? { correct: "정답입니다.", attemptLimit: "오답입니다. 이 문항을 마쳤습니다.", timeout: "시간이 끝났습니다." }[locked.reason] : "답안이 제출됐습니다.";
     response = `<p class="outcome" id="outcome" tabindex="-1">${status}</p>${learning ?
-      `<p class="help">잠시 후 다음 화면으로 이동합니다.</p>${form("", step.number === step.total ? "시험 전 판단으로" : "다음 문제")}` :
+      `<p class="help">잠시 후 다음 화면으로 이동합니다.</p>${form("", step.number === step.total ? "점수 예상으로" : "다음 문제")}` :
       '<p class="help">남은 시간이 끝나면 다음 화면으로 이동합니다.</p>'}`;
   } else {
     const attempts = active.attempts?.length ?? 0;
     const max = session.condition === "hint" ? 3 : 1;
-    response = `${form(`${learning ? `<p class="attempt">${attempts + 1} / ${max}회 시도</p>` : ""}
+    response = `${form(`${learning && max > 1 ? `<p class="attempt">${attempts + 1} / ${max}회 시도</p>` : ""}
       ${responseFields(item, !learning, isPractice || learning)}`, isPractice ? "채점 예시 확인" : "답 제출",
       step.kind === "baseline" || isExam ? '<button class="secondary" name="unknown" value="yes" type="submit">모르겠어요</button>' : "")}
       ${calculator()}`;
@@ -288,7 +279,7 @@ function question(step) {
 function doneScreen() {
   if (batchId && !serverConfirmed()) return panel("응답을 저장하고 있어요.", "서버 수신이 확인되면 자동으로 완료됩니다.", "");
   const solutions = [["사전 평가", BASELINE], ["학습", LEARNING], ["독립 시험", examItems(session.examVersion)]];
-  return panel(batchId ? "참여를 완료했어요." : "체험을 완료했어요.", "이 화면에서 정답과 풀이를 확인할 수 있습니다.",
+  return panel(batchId ? "참여를 완료했어요." : "체험을 완료했어요.", "",
     `${session.allocation ? `<p class="fineprint">참여 코드 ${escape(session.allocation.participantCode)}</p>` : ""}
     <div class="answer-key">${solutions.map(([title, items]) => `<details><summary>${title} 정답·풀이</summary><ol>${items.map(item =>
       `<li><p>${item.prompt}</p><strong>${item.answer}</strong><p>${item.solution}</p></li>`).join("")}</ol></details>`).join("")}</div>`);
@@ -314,7 +305,8 @@ function render(focus = "screen-title") {
   document.querySelector(".demo-label").textContent = batchId ? ({
     technical: "기술 검증", pilot: "파일럿 참여", study: "연구 참여",
   }[config?.mode] ?? "연구 참여") : "체험용";
-  main.innerHTML = (withdrawn ? "" : progress(step)) + connectionNote + body + finish;
+  const showProgress = !withdrawn && step.kind !== "consent" && step.kind !== "done";
+  main.innerHTML = (showProgress ? progress(step) : "") + connectionNote + body + finish;
   updateClock();
   updateNetworkNote();
   restoreForm();
