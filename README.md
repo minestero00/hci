@@ -7,6 +7,7 @@ AI 추천·설명으로 답을 고른 뒤, **AI 없이 직접 푸는 수행**과
 | 사용자 | 실제 배포 주소 | 시작 방법 |
 |---|---|---|
 | 참가자 | [참가자 화면](https://minestero00.github.io/hci/) | 기본 주소는 팀 체험입니다. 사람 파일럿·본 실험에는 연구자가 만든 참여 링크를 사용합니다. |
+| 개정판 체험 | [단계별 힌트 실험](https://minestero00.github.io/hci/pilot.html) | 화면과 진행 순서를 확인하는 체험입니다. [힌트형](https://minestero00.github.io/hci/pilot.html?condition=hint)과 [완성 풀이형](https://minestero00.github.io/hci/pilot.html?condition=solution)을 각각 열 수 있습니다. 체험 응답은 브라우저 탭에서만 저장되며 완료 화면에서 JSON으로 내려받을 수 있습니다. |
 | 연구자 | [연구자 작업실](https://minestero00.github.io/hci/research.html) | 허용된 Google 계정으로 로그인하고 참여 링크·수집·채점·분석 메뉴를 사용합니다. |
 | 개발자 | [로컬 실행](#로컬에서-실행하기) | 기본 자동 수집이 꺼진 로컬 참가자 화면부터 확인합니다. |
 
