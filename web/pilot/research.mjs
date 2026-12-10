@@ -1,6 +1,6 @@
 import { connect, isResearcher, listBatches, listRecords, publishBatch, setBatchOpen } from "./cloud.mjs";
-import { CURRENT_EXAM_VERSION } from "./content.mjs";
-import { agreement, isWithdrawn, makeTables, parseExclusionCSV, parseGradeCSV, parseMissingCSV, replaceGradeFile, toCSV } from "./research-data.mjs";
+import { AREAS, CURRENT_EXAM_VERSION } from "./content.mjs";
+import { agreement, isWithdrawn, makeTables, parseExclusionCSV, parseGradeCSV, parseMissingCSV, replaceGradeFile, summarizePilot, toCSV } from "./research-data.mjs";
 import { emptyReview, loadReview, reviewPayload, updateReview } from "./review-store.mjs";
 
 const labels = { technical: "기술 검증", pilot: "사람 파일럿", study: "본 실험" };
@@ -15,6 +15,33 @@ const button = (id, label, options = "") => `<button class="secondary" type="but
 const selectedBatch = () => batches.find(batch => batch.id === selected);
 const data = () => makeTables(sessions, review.grades, review.exclusions, review.missing);
 const count = (tables, status) => tables.participants.filter(row => row.status === status).length;
+
+function pilotChecks(tables) {
+  const pilot = summarizePilot(tables);
+  const fraction = (number, total) => total ? `${number} / ${total}` : "—";
+  const status = (review, total) => review ? "재검토" : total ? "기준 미만" : "자료 대기";
+  return `<section class="panel pilot-checks" aria-labelledby="pilot-check-title">
+    <h2 id="pilot-check-title">파일럿 점검</h2>
+    <p class="lead">독립 시험 시간 만료 ${pilot.exam.received ? `${fraction(pilot.exam.timedOut, pilot.exam.received)}문항` : "자료 대기"}</p>
+    <div class="pilot-check-grid">
+      <table>
+        <caption>영역별 점수 분포</caption>
+        <thead><tr><th scope="col">영역</th><th scope="col">0점</th><th scope="col">6점</th><th scope="col">점검</th></tr></thead>
+        <tbody>${pilot.domains.map(row => `<tr><th scope="row">${AREAS[row.area].label}</th>
+          <td>${fraction(row.floor, row.graded)}</td><td>${fraction(row.ceiling, row.graded)}</td>
+          <td class="${row.review ? "pilot-review" : ""}">${status(row.review, row.graded)}</td></tr>`).join("")}</tbody>
+      </table>
+      <table>
+        <caption>학습 시간 만료 2문항 이상</caption>
+        <thead><tr><th scope="col">조건</th><th scope="col">인원</th><th scope="col">점검</th></tr></thead>
+        <tbody>${pilot.conditions.map(row => `<tr><th scope="row">${row.condition === "solution" ? "완성 풀이" : "단계별 힌트"}</th>
+          <td>${fraction(row.repeatedTimeouts, row.started)}</td>
+          <td class="${row.review ? "pilot-review" : ""}">${status(row.review, row.started)}</td></tr>`).join("")}</tbody>
+      </table>
+    </div>
+    <p class="fineprint">점수 분모는 해당 영역의 채점이 끝난 인원입니다. 학습 분모는 해당 조건에서 학습을 시작한 인원입니다.</p>
+  </section>`;
+}
 
 function dashboard() {
   const batch = selectedBatch();
@@ -72,7 +99,7 @@ function dashboard() {
           <input id="grade-${key}" type="file" accept=".csv,text/csv" data-grade="${key}" ${tables.blind.length && (key !== "consensus" || pairs.n) ? "" : "disabled"}></label>`).join("")}</div>
       <p class="fineprint">독립 채점 ${pairs.n}쌍 · 완전 일치 ${pairs.exact === null ? "–" : (pairs.exact * 100).toFixed(1) + "%"} · 선형 가중 카파 ${pairs.weightedKappa === null ? "–" : pairs.weightedKappa.toFixed(3)}</p>
       <p class="fineprint">합의 또는 점수가 필요한 응답 ${tables.blind.filter(row => tables.items.find(item => item.response_id === row.response_id)?.final_score === null).length}건 · 주 지표 계산 가능 ${tables.participants.filter(row => row.primary_ready).length}명</p>
-    </section>` : ""}`;
+    </section>${batch.mode === "pilot" ? pilotChecks(tables) : ""}` : ""}`;
 }
 
 function render() {

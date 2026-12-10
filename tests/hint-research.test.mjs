@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CURRENT_EXAM_VERSION, examItems, learningItems } from "../web/pilot/content.mjs";
-import { makeTables, parseExclusionCSV, parseGradeCSV, parseMissingCSV, replaceGradeFile, toCSV } from "../web/pilot/research-data.mjs";
+import { makeTables, parseExclusionCSV, parseGradeCSV, parseMissingCSV, replaceGradeFile, summarizePilot, toCSV } from "../web/pilot/research-data.mjs";
 import { steps } from "../web/pilot/session.mjs";
 import { baselineFixture, finishFixture, startFixture } from "./hint-fixtures.mjs";
 
@@ -130,9 +130,46 @@ test("unconfirmed reports and stopping preserve usable scores, while confirmed e
   const marked = incomplete.items.find(row => row.response_id === item.response_id);
   assert.equal(marked.final_score, null);
   assert.equal(marked.missing_reason, "technical_error");
+  assert.equal(marked.answer, item.answer);
+  assert.equal(marked.explanation, item.explanation);
+  assert.equal(marked.elapsed_ms, item.elapsed_ms);
+  assert.equal(marked.result, "timeout");
   assert.equal(incomplete.participants[0].primary_ready, 0);
   assert.equal(incomplete.blind.some(row => row.response_id === item.response_id), false);
   const withdrawn = makeTables([session], grades, new Map([[session.id, "withdrawal_requested"]]));
   assert.equal(withdrawn.participants[0].status, "withdrawn");
   assert.equal(withdrawn.items.length, 0);
+});
+
+test("pilot diagnostics use graded denominators, count repeated timeouts and exclude flagged records", () => {
+  const runs = Array.from({ length: 7 }, (_, i) => {
+    const run = finishFixture(baselineFixture(startFixture(crypto.randomUUID())), {
+      condition: i < 2 ? "hint" : "solution", order: ["relations", "rates", "costs"], sequence: i + 1, participantCode: "test",
+    });
+    run.mode = i === 6 ? "technical" : "pilot";
+    if (i < 2) {
+      run.responses["S1-1"].reason = "timeout";
+      run.responses["S1-2"].reason = "timeout";
+    }
+    return run;
+  });
+  runs[4].responses.background.priorExposure = "yes";
+  const exclusions = new Map([[runs[5].id, "withdrawal_requested"]]);
+  const { items } = makeTables(runs, {}, exclusions);
+  const scores = new Map(items.map(row => [row.response_id,
+    row.area === "relations" ? Number(row.session_id === runs[3].id) : 2,
+  ]));
+  const missing = new Map([[runs[3].id + "-T3-a", "technical_error"]]);
+  const result = summarizePilot(makeTables(runs, { first: scores, second: scores }, exclusions, missing));
+  assert.deepEqual(result.exam, { received: 35, timedOut: 35 });
+  assert.deepEqual(result.domains, [
+    { area: "relations", graded: 4, floor: 3, ceiling: 0, review: true },
+    { area: "rates", graded: 4, floor: 0, ceiling: 4, review: true },
+    { area: "costs", graded: 3, floor: 0, ceiling: 3, review: true },
+  ]);
+  assert.deepEqual(result.conditions, [
+    { condition: "solution", started: 2, repeatedTimeouts: 0, review: false },
+    { condition: "hint", started: 2, repeatedTimeouts: 2, review: true },
+  ]);
+  assert.ok(summarizePilot(makeTables(runs)).domains.every(row => row.graded === 0 && !row.review));
 });

@@ -70,7 +70,7 @@ function scoredResponse(session, item, grades, missing) {
   const response = itemResponse(session, item);
   const id = responseId(session, item.id);
   const missingReason = missing.get(id);
-  if (missingReason) return { id, missingReason, score: null, first: null, second: null, consensus: null };
+  if (missingReason) return { response, id, missingReason, score: null, first: null, second: null, consensus: null };
   const empty = response && !response.answer?.trim() && !response.explanation?.trim();
   const first = grades.first?.get(id) ?? null;
   const second = grades.second?.get(id) ?? null;
@@ -197,7 +197,7 @@ export function makeTables(sessions, grades = {}, exclusions = new Map(), missin
       };
       items.push(row);
       scored.push(row);
-      if (result.response && !result.empty) blind.push({
+      if (result.response && !result.empty && !result.missingReason) blind.push({
         response_id: result.id, item_id: item.id, question: item.prompt, unit: item.unit,
         answer: row.answer, explanation: row.explanation, correct_answer: item.answer, expected_work: item.solution, rubric,
       });
@@ -226,4 +226,33 @@ export function makeTables(sessions, grades = {}, exclusions = new Map(), missin
   blind.sort((a, b) => a.response_id.localeCompare(b.response_id));
   events.sort((a, b) => a.at_ms - b.at_ms);
   return { participants, items, blind, learning, events };
+}
+
+export function summarizePilot({ participants, items, learning }) {
+  const included = participants.filter(row => row.cohort === "pilot" && row.eligible === 1 &&
+    row.prior_exposure !== "yes" && !row.exclusion_reason && row.status !== "withdrawn");
+  const ids = new Set(included.map(row => row.session_id));
+  const exams = items.filter(row => ids.has(row.session_id) && row.source === "exam" &&
+    row.result !== "missing" && !row.missing_reason);
+  const byParticipant = new Map();
+  for (const row of learning) {
+    if (!ids.has(row.session_id)) continue;
+    const timeouts = byParticipant.get(row.session_id) ?? 0;
+    byParticipant.set(row.session_id, timeouts + Number(row.result === "timeout"));
+  }
+  return {
+    exam: { received: exams.length, timedOut: exams.filter(row => row.result === "timeout").length },
+    domains: areas.map(area => {
+      const scores = included.map(row => row[`a_${area}`]).filter(Number.isFinite);
+      const floor = scores.filter(score => score === 0).length;
+      const ceiling = scores.filter(score => score === 6).length;
+      return { area, graded: scores.length, floor, ceiling,
+        review: scores.length > 0 && Math.max(floor, ceiling) / scores.length >= 0.75 };
+    }),
+    conditions: ["solution", "hint"].map(condition => {
+      const learners = included.filter(row => row.condition === condition && byParticipant.has(row.session_id));
+      const repeatedTimeouts = learners.filter(row => byParticipant.get(row.session_id) >= 2).length;
+      return { condition, started: learners.length, repeatedTimeouts, review: repeatedTimeouts >= 2 };
+    }),
+  };
 }

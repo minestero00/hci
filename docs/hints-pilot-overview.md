@@ -34,4 +34,6 @@ flowchart TB
 
 **수집 경로**는 작업실에서 발급한 참여 링크 → 참가자 자동 제출 → Firebase → 연구자 작업실이다. 연구자는 블라인드 채점용 CSV를 받고, 독립 점수·합의·결측 판정을 Firebase에 저장해 분석용 CSV에 반영한다.
 
+사람 파일럿 배정표에서는 작업실의 **파일럿 점검**으로 시험 시간 만료, 영역별 0점·6점 쏠림, 조건별 학습 시간 초과를 확인한다.
+
 [실험 설계·수집·채점 상세본](hints-pilot.md) · [참가자 가이드](https://minestero00.github.io/hci/pilot-guide.html) · [연구자 운영 가이드](https://minestero00.github.io/hci/pilot-research-guide.html)
