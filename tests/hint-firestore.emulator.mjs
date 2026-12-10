@@ -10,7 +10,7 @@ import { baselineFixture, finishFixture, startFixture } from "./hint-fixtures.mj
 
 test("HCI hints rules gate assignments, isolate records and recover the final dataset", { timeout: 90_000 }, async () => {
   const env = await initializeTestEnvironment({
-    projectId: "demo-hci-crt",
+    projectId: "demo-hci-hints",
     firestore: { rules: await readFile(new URL("../firestore.rules", import.meta.url), "utf8") },
   });
   try {

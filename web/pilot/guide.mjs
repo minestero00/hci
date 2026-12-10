@@ -1,5 +1,5 @@
 const incoming = new URLSearchParams(location.search);
-const destination = new URL("./pilot.html", location.href);
+const destination = new URL("./", location.href);
 const batch = incoming.get("batch");
 const condition = incoming.get("condition");
 if (incoming.has("batch")) destination.searchParams.set("batch", batch);

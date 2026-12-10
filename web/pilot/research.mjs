@@ -1,8 +1,6 @@
-import { toCSV } from "../core.mjs";
-import { agreement } from "../crt/research-tools.mjs";
 import { connect, isResearcher, listBatches, listRecords, publishBatch, setBatchOpen } from "./cloud.mjs";
 import { CURRENT_EXAM_VERSION } from "./content.mjs";
-import { isWithdrawn, makeTables, parseExclusionCSV, parseGradeCSV, parseMissingCSV, replaceGradeFile } from "./research-data.mjs";
+import { agreement, isWithdrawn, makeTables, parseExclusionCSV, parseGradeCSV, parseMissingCSV, replaceGradeFile, toCSV } from "./research-data.mjs";
 import { emptyReview, loadReview, reviewPayload, updateReview } from "./review-store.mjs";
 
 const labels = { technical: "기술 검증", pilot: "사람 파일럿", study: "본 실험" };
@@ -20,7 +18,8 @@ const count = (tables, status) => tables.participants.filter(row => row.status =
 
 function dashboard() {
   const batch = selectedBatch();
-  const link = batch && new URL(`./pilot.html?batch=${batch.id}`, location.href).href;
+  const link = batch && new URL("./", location.href);
+  if (link) link.searchParams.set("batch", batch.id);
   const tables = data();
   const { grades } = review;
   const pairs = agreement(Object.fromEntries(tables.items.filter(row => row.rater_1 !== null && row.rater_2 !== null).map(row => [

@@ -1,10 +1,16 @@
 import { firebaseConfig } from "../cloud-config.mjs";
-import { isResearcher } from "../crt/cloud.mjs";
-import { newId } from "../core.mjs";
 import { CURRENT_EXAM_VERSION, VERSION, examItems } from "./content.mjs";
 import { assignmentSlots, validAssignment } from "./session.mjs";
 
-export { isResearcher };
+export const RESEARCH_EMAILS = [
+  "superriaco@gmail.com",
+  "tigers0214@gmail.com",
+  "slightsmille@gmail.com",
+];
+export const isResearcher = (user) =>
+  Boolean(
+    user?.emailVerified && RESEARCH_EMAILS.includes(user.email?.toLowerCase()),
+  );
 export const collectionName = "hintBatches";
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 export const validBatchId = id => typeof id === "string" && uuid.test(id);
@@ -48,7 +54,7 @@ export async function publishBatch(conn, { count, mode, policy, title }) {
     throw Error("배정표 이름과 수집 종류를 확인하세요.");
   }
   const slots = assignmentSlots(count);
-  const batchId = newId();
+  const batchId = globalThis.crypto.randomUUID();
   const path = refs(conn, batchId);
   const batch = sdk.writeBatch(db);
   batch.set(path.batch, { version: VERSION, examVersion: CURRENT_EXAM_VERSION, title: title.trim(), mode, count, policy: validatePolicy(policy), open: true, createdAt: new Date().toISOString() });
@@ -70,7 +76,7 @@ export async function readBatch(conn, batchId) {
   const snapshot = await conn.sdk.getDocFromServer(refs(conn, batchId).batch);
   const config = snapshot.data();
   if (config?.version !== VERSION || !["technical", "pilot", "study"].includes(config.mode)) {
-    throw Error("이 참여 링크를 찾을 수 없습니다.");
+    throw Error("종료됐거나 유효하지 않은 참여 링크입니다. 연구팀에 새 링크를 요청해 주세요.");
   }
   const examVersion = config.examVersion ?? 1;
   examItems(examVersion);

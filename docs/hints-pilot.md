@@ -2,7 +2,7 @@
 
 이 실험은 완성 풀이를 바로 보는 학습과 오답 뒤 힌트를 받는 학습을 비교한다. 두 방식으로 연습한 뒤 독립 시험에서 얻은 **실제 성과**와 **영역별 예상 정확도**를 별도로 측정한다. 시험 전 고른 복습 1순위가 실제로 점수가 가장 낮았던 영역과 일치하는지도 본다.
 
-[표와 흐름도로 보는 요약본](hints-pilot-overview.md) · [참가자 체험](https://minestero00.github.io/hci/pilot.html) · [참가자 진행 가이드](https://minestero00.github.io/hci/pilot-guide.html) · [연구자 작업실](https://minestero00.github.io/hci/pilot-research.html) · [연구자 운영 가이드](https://minestero00.github.io/hci/pilot-research-guide.html)
+[표와 흐름도로 보는 요약본](hints-pilot-overview.md) · [참가자 체험](https://minestero00.github.io/hci/) · [참가자 진행 가이드](https://minestero00.github.io/hci/pilot-guide.html) · [연구자 작업실](https://minestero00.github.io/hci/research.html) · [연구자 운영 가이드](https://minestero00.github.io/hci/pilot-research-guide.html)
 
 **주 가설**은 단계별 힌트형의 시험 전 영역별 평균 절대오차가 완성 풀이형보다 작다는 것이다. 독립 시험의 실제 수행, 예상 점수, 과대·과소평가 방향은 보조 결과로 보고한다. 시험 전후 오차 변화, 복습 1순위의 일치, 자기효능감과 유용성은 탐색 결과로 본다. 도움을 제거한 뒤 실제 수행과 영역별 자기판단을 함께 본다는 점이 연구 목적이다.
 
@@ -83,7 +83,7 @@
 
 유효한 P1과 시험 9문항 점수를 갖추고 확정 제외 사유가 없으면, 응답을 원래 배정 조건에 포함한다. P2와 설문이 비어 있으면 해당 결과의 분석에서만 결측으로 처리한다. 이전 노출이 불확실하거나 외부 도구 사용을 자기보고하면 검토 표시를 남긴다. 연구팀이 확인한 기존 노출, 외부 도구 사용, 기술 오류, 중복과 자료 철회는 제외 판정에 반영한다.
 
-작업실에서 v5 지표가 담긴 참가자 CSV를 내려받아 위 분석을 수행한다. 저장소의 CRT 분석 스크립트는 v4 자료용이다. [지표와 결측 계산 코드](../web/pilot/research-data.mjs) · [CRT v4 분석 스크립트](../analysis/crt-analysis.R)
+작업실에서 v5 지표가 담긴 참가자 CSV를 내려받아 위 분석을 수행한다. [지표와 결측 계산 코드](../web/pilot/research-data.mjs)
 
 ## Firebase 수집과 연구자 작업
 
@@ -143,3 +143,4 @@ flowchart TB
 - 익명 인증으로 참여 기록을 구분한다. 같은 사람이 다른 프로필이나 기기로 다시 참여하는 경우는 운영 절차로 확인한다. 공용 기기에서는 참여자별 브라우저 프로필을 쓴다.
 - 참여 중단은 이후 과제를 종료하고 이미 제출한 응답을 보관한다. 별도의 자료 철회 요청은 응답을 분석과 보관 파일에서 제외한다. Firebase 원자료의 보존 또는 삭제는 동의 때 안내한 절차를 적용한다. 배정표별 수집 종류와 문항판을 확인한 뒤 분석 범위를 정한다.
 - 정적 페이지는 지원 문구와 정답을 브라우저에서 표시하므로 소스 접근에 대한 정답 비밀성은 보장되지 않는다.
+- 예전에 발급한 개정판의 `pilot.html?batch=…` 주소는 같은 배정표의 기본 주소로 연결된다. 종료된 실험의 Firestore 기록은 기존 연구자 계정에 읽기 전용으로 보관한다.

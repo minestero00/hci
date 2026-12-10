@@ -1,6 +1,44 @@
 import { AREAS, BASELINE, LEARNING, examItems } from "./content.mjs";
 import { steps } from "./session.mjs";
 
+
+export function toCSV(rows) {
+  const columns = [...new Set(rows.flatMap(row => Object.keys(row)))];
+  const cell = value => {
+    if (value === null || value === undefined) return '""';
+    let string = typeof value === "object" ? JSON.stringify(value) : String(value);
+    if (typeof value === "string" && /^[\s\uFEFF]*[=+\-@]/.test(string)) string = "'" + string;
+    return '"' + string.replaceAll('"', '""') + '"';
+  };
+  return "\uFEFF" + [columns.map(cell).join(","), ...rows.map(row => columns.map(column => cell(row[column])).join(","))].join("\r\n") + "\r\n";
+}
+
+export function agreement(ratings) {
+  const pairs = Object.values(ratings)
+    .filter((r) => r.rater1 && r.rater2)
+    .map((r) => [r.rater1.score, r.rater2.score]);
+  if (!pairs.length) return { n: 0, exact: null, weightedKappa: null };
+  const n = pairs.length,
+    a = [0, 0, 0],
+    b = [0, 0, 0];
+  let observed = 0;
+  for (const [x, y] of pairs) {
+    a[x]++;
+    b[y]++;
+    observed += Math.abs(x - y) / 2;
+  }
+  observed /= n;
+  let expected = 0;
+  for (let x = 0; x < 3; x++)
+    for (let y = 0; y < 3; y++)
+      expected += ((Math.abs(x - y) / 2) * a[x] * b[y]) / n ** 2;
+  return {
+    n,
+    exact: pairs.filter(([x, y]) => x === y).length / n,
+    weightedKappa: expected === 0 ? null : 1 - observed / expected,
+  };
+}
+
 const areas = Object.keys(AREAS);
 const complete = (values, length) => values.length === length && values.every(Number.isFinite);
 const total = (values, length) => complete(values, length) ? values.reduce((a, b) => a + b, 0) : null;

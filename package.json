@@ -1,9 +1,9 @@
 {
-  "name": "hci-decision-workspace",
-  "version": "4.0.0",
+  "name": "hci-learning-study",
+  "version": "5.0.0",
   "private": true,
   "type": "module",
-  "description": "CRT decision support, independent application and calibration study",
+  "description": "HCI learning-support and independent performance study",
   "engines": {
     "node": ">=22"
   },
@@ -12,13 +12,11 @@
     "build": "node scripts/build.mjs",
     "test": "node --test tests/*.test.mjs",
     "check": "npm test && npm run build",
-    "test:allocation": "firebase emulators:exec --only firestore --project demo-hci-crt --config firebase.emulator.json \"node --test tests/*-firestore.emulator.mjs\""
+    "test:allocation": "firebase emulators:exec --only firestore --project demo-hci-hints --config firebase.emulator.json \"node --test tests/*-firestore.emulator.mjs\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",
-    "esbuild": "^0.28.2",
-    "fake-indexeddb": "^6.2.7",
-    "happy-dom": "^21.0.4"
+    "esbuild": "^0.28.2"
   },
   "dependencies": {
     "firebase": "^13.2.0"

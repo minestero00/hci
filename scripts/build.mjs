@@ -26,7 +26,10 @@ async function copyDirectory(from, to) {
   }
 }
 await copyDirectory(source, destination);
-for (const name of ['index.html', 'research.html', 'app.mjs', 'core.mjs', 'content.mjs', 'styles.css']) {
+for (const name of [
+  'index.html', 'research.html', 'pilot.html', 'pilot-research.html', 'pilot-guide.html',
+  'pilot-research-guide.html', 'pilot/app.mjs', 'pilot/research.mjs', 'pilot/styles.css',
+]) {
   await readFile(join(destination, name));
 }
 await build({entryPoints:[join(root,'client/firebase-sdk.mjs')],outfile:join(destination,'firebase-sdk.mjs'),bundle:true,format:'esm',platform:'browser',target:'es2022',minify:true});count++;

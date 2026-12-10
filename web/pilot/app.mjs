@@ -1,4 +1,4 @@
-import { calculate } from "../crt/calculator.mjs";
+import { calculate } from "./calculator.mjs";
 import { AREAS, BASELINE, CURRENT_EXAM_VERSION, EFFICACY, LEARNING, USEFULNESS, VERSION, examItems } from "./content.mjs";
 import { advance, applyAssignment, createSession, due, lockExam, nextLearning, parseAnswer, steps, submitLearning } from "./session.mjs";
 import { publicBatch, saveRecord } from "./cloud.mjs";
@@ -490,7 +490,12 @@ window.addEventListener("online", () => {
   else flush();
 });
 document.addEventListener("visibilitychange", tick);
-render(null);
-if (batchId) perform(session.index > 0 ? openParticipation : showNotice);
-else tick();
-window.setInterval(tick, 250);
+if (!batchId && location.hash.startsWith("#invite=")) {
+  document.querySelector(".demo-label").textContent = "참여 링크";
+  main.innerHTML = panel("종료된 참여 링크입니다.", "연구팀에 새 참여 링크를 요청해 주세요.", "");
+} else {
+  render(null);
+  if (batchId) perform(session.index > 0 ? openParticipation : showNotice);
+  else tick();
+  window.setInterval(tick, 250);
+}

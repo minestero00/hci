@@ -1,3 +1,3 @@
 export {initializeApp} from 'firebase/app';
-export {getAuth,signInAnonymously,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signOut} from 'firebase/auth';
-export {getFirestore,doc,setDoc,getDoc,getDocFromServer,collection,getDocs,getDocsFromServer,serverTimestamp,query,where,runTransaction,writeBatch} from 'firebase/firestore';
+export {getAuth,signInAnonymously,GoogleAuthProvider,signInWithPopup,signOut} from 'firebase/auth';
+export {getFirestore,doc,setDoc,getDocFromServer,collection,getDocsFromServer,serverTimestamp,runTransaction,writeBatch} from 'firebase/firestore';

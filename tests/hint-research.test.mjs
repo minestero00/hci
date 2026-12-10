@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { toCSV } from "../web/core.mjs";
 import { CURRENT_EXAM_VERSION, examItems } from "../web/pilot/content.mjs";
-import { makeTables, parseExclusionCSV, parseGradeCSV, parseMissingCSV, replaceGradeFile } from "../web/pilot/research-data.mjs";
+import { makeTables, parseExclusionCSV, parseGradeCSV, parseMissingCSV, replaceGradeFile, toCSV } from "../web/pilot/research-data.mjs";
 import { steps } from "../web/pilot/session.mjs";
 import { baselineFixture, finishFixture, startFixture } from "./hint-fixtures.mjs";
 
