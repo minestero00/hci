@@ -1,7 +1,8 @@
 import { EXAM_V3, LEARNING_V3 } from "./items-v3.mjs";
+import { EXAM_V4, LEARNING_V4 } from "./items-v4.mjs";
 
 export const VERSION = "hci-hints-v5";
-export const CURRENT_EXAM_VERSION = 3;
+export const CURRENT_EXAM_VERSION = 4;
 
 export const AREAS = {
   relations: { label: "조건·수치 관계", description: "합계, 배수, 수량의 이동" },
@@ -84,11 +85,14 @@ export function examItems(version = 1) {
   if (version === 1) return EXAM;
   if (version === 2) return revisedExam;
   if (version === 3) return EXAM_V3;
+  if (version === 4) return EXAM_V4;
   throw Error("지원하지 않는 문항판입니다.");
 }
 
 export function learningItems(version = 1) {
-  return version >= 3 ? LEARNING_V3 : LEARNING;
+  if (version === 4) return LEARNING_V4;
+  if (version === 3) return LEARNING_V3;
+  return LEARNING;
 }
 
 export const EFFICACY = [

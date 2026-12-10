@@ -64,7 +64,7 @@ test("participant prompts and blind keys use the saved version including legacy 
     condition: "hint", order: ["relations", "rates", "costs"], sequence: 1, participantCode: "test",
   });
   const { examVersion, ...legacyRun } = run;
-  for (const [session, version] of [[legacyRun, 1], [{ ...run, examVersion: 2 }, 2], [run, examVersion]]) {
+  for (const [session, version] of [[legacyRun, 1], [{ ...run, examVersion: 2 }, 2], [{ ...run, examVersion: 3 }, 3], [run, examVersion]]) {
     const displayed = steps(session).find(step => step.id === "T3-c").item;
     const learning = steps(session).find(step => step.id === "S3-2").item;
     const tables = makeTables([session]);
@@ -77,9 +77,9 @@ test("participant prompts and blind keys use the saved version including legacy 
   }
 });
 
-test("the latest item bank keeps item IDs and uses independently calculated answers", () => {
-  const learning = learningItems(CURRENT_EXAM_VERSION);
-  const exam = examItems(CURRENT_EXAM_VERSION);
+test("item bank 3 keeps its historical item IDs and answers", () => {
+  const learning = learningItems(3);
+  const exam = examItems(3);
   assert.deepEqual(learning.map(item => item.id), learningItems(2).map(item => item.id));
   assert.deepEqual(exam.map(item => item.id), examItems(2).map(item => item.id));
   assert.deepEqual(learning.map(item => item.value), [
@@ -104,6 +104,42 @@ test("the latest item bank keeps item IDs and uses independently calculated answ
   assert.ok(learning.every(item => item.hints.length === 3));
   assert.ok(learning.every((item, i) => item.prompt !== learningItems(2)[i].prompt));
   assert.ok(exam.every((item, i) => item.prompt !== examItems(2)[i].prompt));
+});
+
+test("the latest bank strengthens two exam items per area and fixes all six support progressions", () => {
+  const learning = learningItems(CURRENT_EXAM_VERSION);
+  const exam = examItems(CURRENT_EXAM_VERSION);
+  assert.deepEqual(learning.map(item => item.id), learningItems(3).map(item => item.id));
+  assert.deepEqual(exam.map(item => item.id), examItems(3).map(item => item.id));
+  assert.deepEqual(exam.filter((item, i) => item.prompt === examItems(3)[i].prompt).map(item => item.id),
+    ["T1-b", "T2-b", "T3-b"]);
+  assert.deepEqual(learning.map(item => item.value), [
+    2 * ((121 + 7) / 4 - 7) + 4 - 5,
+    0.9 * ((140 - 23) / 3.9 + 10),
+    3 + (36 - 3 * 2) / 6 + 3 + (66 - 36 - 3 * 4) / 6,
+    (48 - (12 / 4) * (10 - 2)) / (10 - 4),
+    (12 * 10 + 5 * 6) * 0.9 + (20 - 12 - 5) * 3 - 20 * 5 - 11,
+    (23 + 48 + 20 - 15 + 24 / 2) / 0.8,
+  ]);
+  assert.deepEqual(exam.map(item => Number.parseInt(item.answer)), [
+    5 * (134 - 4) / 13, 51, (116 - 6) / 10 + 6,
+    12 / 4 + 18 / 6 + 2 + (64 - 12 - 18 - 2 * 2) / 6, 14,
+    4 + (56 - 4 * 4 - 2 * 2) / 4 + 2,
+    150 + 6 * 2 - 24 * 4 - (150 - 100) / 5 - 9, 90,
+    (55 - (20 * 4 - 8 - 45 - 10 - 30 + 20)) / (5 * 0.8),
+  ]);
+  assert.ok(learning.every((item, i) => item.hints.length === 3 && item.prompt !== learningItems(3)[i].prompt));
+  assert.ok(learning.every(item => item.hints.every(hint => !hint.includes(item.answer))));
+});
+
+test("practice skip remains distinct from normal completion and a missing response in exports", () => {
+  const newRun = () => startFixture(crypto.randomUUID());
+  const missing = newRun();
+  const completed = baselineFixture(newRun());
+  const skipped = baselineFixture(newRun());
+  skipped.responses.practice = { reason: "skipped", startedAt: 10, submittedAt: 11 };
+  assert.deepEqual(makeTables([missing, completed, skipped]).participants.map(row => row.practice_status),
+    [null, "completed", "skipped"]);
 });
 
 test("unconfirmed reports and stopping preserve usable scores, while confirmed exclusions and missing items remove eligibility", () => {

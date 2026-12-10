@@ -167,7 +167,8 @@ function scoreScreen(kind) {
   const max = baseline ? 2 : 6;
   const title = after ? "방금 푼 시험에서 몇 점을 받았을까요?" : "영역별로 몇 점을 받을 것 같나요?";
   const note = baseline ? "영역당 1문항" : after ? "정답은 마지막에 공개됩니다." : "영역당 3문항";
-  return panel(title, note, form(`<div class="field-list">${Object.entries(AREAS).map(([id, area]) => `
+  const scoring = baseline ? '<p class="scale-key">정답과 타당한 풀이 2점 · 정답만 또는 타당한 풀이에 계산 실수 한 번 1점</p>' : "";
+  return panel(title, note, form(`${scoring}<div class="field-list">${Object.entries(AREAS).map(([id, area]) => `
     <div class="score-row"><label for="score-${id}">${area.label}${baseline ? `<small>${area.description}</small>` : ""}</label>
       <div class="score-control"><input id="score-${id}" type="number" name="${id}" min="0" max="${max}" step="1" inputmode="numeric" aria-describedby="range-${id}" required><span id="range-${id}">/ ${max}점</span></div></div>`).join("")}</div>`, after ? "추정 점수 제출" : "예상 점수 제출"));
 }
@@ -210,7 +211,7 @@ function introduction(kind) {
   const hint = session.condition === "hint";
   return panel(exam ? "시험 안내" : "학습 안내", exam ? "9문항 · 문항당 80초" : "6문항 · 문항당 최대 110초",
     form(exam ? `<ul class="rules"><li>AI 지원이 종료됩니다. 화면의 계산기만 사용할 수 있습니다.</li><li>답과 짧은 풀이를 적으세요.</li><li>제출한 답은 잠깁니다. 시간 종료 시 입력한 내용이 제출됩니다.</li></ul>` :
-      `<ul class="rules"><li>${hint ? "AI 지원에서 첫 힌트를 확인하세요. 오답이면 다음 힌트가 열립니다. 최대 3회 제출할 수 있습니다." : "AI 지원에서 풀이와 정답을 확인한 뒤 답을 한 번 제출하세요."}</li><li>시간이 끝나면 답안이 잠깁니다.</li></ul>`,
+      `<ul class="rules"><li>${hint ? "첫 힌트를 보고 풀어보세요. 첫 두 번의 오답 뒤 다음 힌트가 하나씩 열립니다. 최대 3회 제출할 수 있습니다." : "AI 지원에 전체 풀이와 최종 정답이 처음부터 표시됩니다. 확인한 뒤 답을 한 번 제출하세요."}</li><li>시간이 끝나면 답안이 잠깁니다.</li></ul>`,
     exam ? "시험 시작" : "학습 시작"));
 }
 
@@ -220,7 +221,7 @@ function support(step) {
   const visible = session.active.hintExposures.length;
   const retried = !full && visible > 1 && !session.active.locked;
   return `<section class="support" aria-labelledby="support-title">
-    <h2 id="support-title">AI 지원 · ${full ? "풀이와 정답" : `힌트 ${visible} / ${item.hints.length}`}</h2>
+    <h2 id="support-title">AI 지원 · ${full ? "전체 풀이와 정답" : `힌트 ${visible} / ${item.hints.length}`}</h2>
     ${retried ? '<p class="hint-update" id="outcome" tabindex="-1">오답입니다. 다음 힌트를 확인하세요.</p>' : ""}
     <ol>${item.hints.slice(0, visible).map(hint => `<li>${hint}</li>`).join("")}</ol>
     ${full ? `<p class="worked">${item.solution}</p><p class="correct-answer">정답 <strong>${item.answer}</strong></p>` : ""}
@@ -265,9 +266,10 @@ function question(step) {
   } else {
     const attempts = active.attempts?.length ?? 0;
     const max = session.condition === "hint" ? 3 : 1;
+    const secondary = isPractice ? '<button class="secondary" id="skip-practice" type="button">입력 연습 건너뛰기</button>' :
+      step.kind === "baseline" || isExam ? '<button class="secondary" name="unknown" value="yes" type="submit">모르겠어요</button>' : "";
     response = `${form(`${learning && max > 1 ? `<p class="attempt">${attempts + 1} / ${max}회 시도</p>` : ""}
-      ${responseFields(item, !learning, isPractice || learning)}`, isPractice ? "채점 예시 확인" : "답 제출",
-      step.kind === "baseline" || isExam ? '<button class="secondary" name="unknown" value="yes" type="submit">모르겠어요</button>' : "")}
+      ${responseFields(item, !learning, isPractice || learning)}`, isPractice ? "채점 예시 확인" : "답 제출", secondary)}
       ${calculator()}`;
   }
   return `<div class="question-bar${active.deadline ? " timed" : ""}">
@@ -485,6 +487,11 @@ function bindAssignment() {
 }
 
 main.addEventListener("click", event => {
+  if (event.target.id === "skip-practice" && current().kind === "practice" && !busy) {
+    advance(session, { reason: "skipped" }, Date.now());
+    commit();
+    render();
+  }
   if (event.target.id === "retry-notice") perform(showNotice);
   if (event.target.id === "retry-resume") perform(openParticipation);
   if (event.target.id === "stop-participation" && session.status === "running" &&

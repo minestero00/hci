@@ -141,6 +141,7 @@ function participantRow(session, items, exclusion) {
   const lows = complete(actual, 3) ? areas.filter((_, i) => actual[i] === Math.min(...actual)) : [];
   const choice = r.reviewChoice?.area;
   const eligible = r.background?.eligible === "on";
+  const practice = r.practice;
   const knownExposure = r.background?.priorExposure;
   const efficacyPre = scale(r, "efficacyPre", 3), efficacyPost = scale(r, "efficacyPost", 3), usefulness = scale(r, "usefulness", 6);
   const remarks = [];
@@ -160,6 +161,7 @@ function participantRow(session, items, exclusion) {
     stopped_at_ms: session.stoppedAt, withdrawn_at_ms: session.withdrawnAt, last_server_update: session.serverUpdatedAt,
     step: activeItem(session), responses: Object.keys(r).length,
     consent: r.consent?.consent === "on" ? 1 : 0, eligible: eligible ? 1 : 0, prior_exposure: knownExposure,
+    practice_status: practice ? practice.reason === "skipped" ? "skipped" : "completed" : null,
     ...columns("p_base", baseline), ...columns("a_base", baseActual),
     a_base_total: total(baseActual, 3), e_base: absMean(subtractAreas(baseline, baseActual)),
     ...columns("p1", pre), ...columns("a", actual), ...columns("p2", post), a_total: aTotal, p1_total: p1Total, p2_total: p2Total,
