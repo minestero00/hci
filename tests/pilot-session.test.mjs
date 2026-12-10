@@ -1,11 +1,41 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { advance, createSession, due, lockExam, steps, submitLearning } from "../web/pilot/session.mjs";
+import { advance, applyAssignment, assignmentSlots, createSession, due, lockExam, steps, submitLearning, validAssignment } from "../web/pilot/session.mjs";
 
 function reach(session, kind) {
   while (steps(session)[session.index].kind !== kind) advance(session, {}, 1000);
   return steps(session)[session.index].item;
 }
+
+test("assignment balances each pair and shuffles all six area orders independently", () => {
+  let seed = 42;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  };
+  assert.deepEqual([2, 6, 8, 30].map(count => assignmentSlots(count, random).length), [2, 6, 8, 30]);
+  assert.throws(() => assignmentSlots(5, random), /짝수/);
+  const slots = assignmentSlots(120, random);
+  for (let i = 0; i < slots.length; i += 2) {
+    assert.deepEqual(slots.slice(i, i + 2).map(slot => slot.condition).sort(), ["hint", "solution"]);
+  }
+  for (const condition of ["hint", "solution"]) {
+    assert.equal(new Set(slots.filter(slot => slot.condition === condition).map(slot => slot.order.join())).size, 6);
+  }
+  assert.ok(slots.every(validAssignment));
+  assert.equal(validAssignment({ condition: "hint", order: ["relations", "relations", "costs"] }), false);
+});
+
+test("the assigned area order carries through learning and the independent exam", () => {
+  const session = createSession(null, 0, () => 0, "batch");
+  reach(session, "learningIntro");
+  const order = ["costs", "rates", "relations"];
+  applyAssignment(session, { condition: "hint", order, sequence: 3, participantCode: "test" }, 2000, () => 0);
+  assert.deepEqual(steps(session).filter(step => step.kind === "learn").map(step => step.item.area),
+    order.flatMap(area => [area, area]));
+  assert.deepEqual(steps(session).filter(step => step.kind === "exam").map(step => step.item.area),
+    order.flatMap(area => [area, area, area]));
+});
 
 test("the hint policy counts only numeric submissions and locks at the third attempt", () => {
   const session = createSession("hint", 0, () => 0);

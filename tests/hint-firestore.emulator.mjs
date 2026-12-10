@@ -18,13 +18,14 @@ test("HCI hints rules gate assignments, isolate records and recover the final da
     const managerUser = { uid: "hint-manager", email: "superriaco@gmail.com", emailVerified: true };
     const manager = { sdk, auth: { currentUser: managerUser }, db: env.authenticatedContext(managerUser.uid, { email: managerUser.email, email_verified: true }).firestore() };
     const policy = { contact: "internal contact", retention: "test only", withdrawal: "test only" };
-    const batch = await publishBatch(manager, { title: "Synthetic", mode: "technical", count: 6, policy });
+    const count = 8;
+    const batch = await publishBatch(manager, { title: "Synthetic", mode: "technical", count, policy });
     const visitor = env.unauthenticatedContext().firestore();
     const notice = await readBatch({ sdk, db: visitor }, batch);
     assert.deepEqual(notice.policy, policy);
     assert.equal(notice.examVersion, CURRENT_EXAM_VERSION);
     await assertFails(sdk.getDocsFromServer(sdk.collection(visitor, "hintBatches")));
-    const clients = Array.from({ length: 7 }, (_, i) => {
+    const clients = Array.from({ length: count + 1 }, (_, i) => {
       const uid = "hint-client-" + i;
       return { sdk, db: env.authenticatedContext(uid).firestore(), auth: { currentUser: { uid } } };
     });
@@ -35,10 +36,13 @@ test("HCI hints rules gate assignments, isolate records and recover the final da
     await assertFails(sdk.getDocFromServer(sdk.doc(clients[0].db, "hintBatches", batch, "records", clients[1].auth.currentUser.uid)));
     await assertFails(sdk.getDocsFromServer(sdk.collection(clients[0].db, "hintBatches", batch, "records")));
     await Promise.all(clients.map((client, i) => saveRecord(client, batch, baselineFixture(sessions[i]))));
-    const assigned = await Promise.all(clients.slice(0, 6).map(client => allocate(client, batch)));
-    assert.deepEqual(assigned.map(a => a.sequence).sort(), [1, 2, 3, 4, 5, 6]);
-    assert.equal(new Set(assigned.map(a => [a.condition, ...a.order].join("|"))).size, 6);
-    await assert.rejects(allocate(clients[6], batch), /모두 사용/);
+    const assigned = await Promise.all(clients.slice(0, count).map(client => allocate(client, batch)));
+    const inSequence = [...assigned].sort((a, b) => a.sequence - b.sequence);
+    assert.deepEqual(inSequence.map(a => a.sequence), Array.from({ length: count }, (_, i) => i + 1));
+    for (let i = 0; i < count; i += 2) {
+      assert.deepEqual(inSequence.slice(i, i + 2).map(a => a.condition).sort(), ["hint", "solution"]);
+    }
+    await assert.rejects(allocate(clients[count], batch), /모두 사용/);
     await setBatchOpen(manager, batch, false);
     assert.equal((await listBatches(manager)).find(item => item.id === batch).open, false);
     assert.deepEqual(await allocate(clients[0], batch), assigned[0]);
@@ -52,7 +56,7 @@ test("HCI hints rules gate assignments, isolate records and recover the final da
     }
     await assert.rejects(saveRecord(clients[0], batch, { ...stale, id: "different" }), /더 최근/);
     const results = await listRecords(manager, batch);
-    assert.equal(results.sessions.length, 7);
+    assert.equal(results.sessions.length, count + 1);
     assert.equal(results.errors.length, 0);
     const completed = results.sessions.filter(s => s.status === "completed");
     const data = makeTables(completed);
@@ -62,14 +66,14 @@ test("HCI hints rules gate assignments, isolate records and recover the final da
     assert.equal(data.items.filter(r => r.result === "timeout").length, 18);
     assert.equal(data.participants[0].e_pre, null);
 
-    const stopped = { ...sessions[6], status: "stopped", revision: sessions[6].revision + 1, stoppedAt: 4000 };
-    await saveRecord(clients[6], batch, stopped, true);
-    assert.equal((await readRecord(clients[6], batch)).status, "stopped");
-    await assert.rejects(saveRecord(clients[6], batch, { ...stopped, status: "running", revision: stopped.revision + 1 }),
+    const stopped = { ...sessions[count], status: "stopped", revision: sessions[count].revision + 1, stoppedAt: 4000 };
+    await saveRecord(clients[count], batch, stopped, true);
+    assert.equal((await readRecord(clients[count], batch)).status, "stopped");
+    await assert.rejects(saveRecord(clients[count], batch, { ...stopped, status: "running", revision: stopped.revision + 1 }),
       error => error.code === "permission-denied");
     const withdrawn = { ...stopped, status: "withdrawn", revision: stopped.revision + 1, withdrawnAt: 4500 };
-    await saveRecord(clients[6], batch, withdrawn, true);
-    assert.equal((await readRecord(clients[6], batch)).withdrawnAt, 4500);
+    await saveRecord(clients[count], batch, withdrawn, true);
+    assert.equal((await readRecord(clients[count], batch)).withdrawnAt, 4500);
 
     const reviewPath = db => sdk.doc(db, "hintBatches", batch, "reviews", "current");
     const id = data.blind.find(row => row.item_id === "B1").response_id;

@@ -3,7 +3,6 @@ import { AREAS, BASELINE, CURRENT_EXAM_VERSION, VERSION, examItems, learningItem
 const areas = Object.keys(AREAS);
 const durations = { learn: 110_000, exam: 80_000 };
 const conditions = ["solution", "hint"];
-const orders = areas.map((_, index) => [...areas.slice(index), ...areas.slice(0, index)]);
 
 function shuffle(items, random) {
   const result = [...items];
@@ -20,14 +19,15 @@ const questions = (items, kind, phase) => items.map((item, index) => ({
 }));
 
 export function assignmentSlots(count, random = Math.random) {
-  if (!Number.isInteger(count) || count < 6 || count > 120 || count % 6) throw Error("배정 인원은 6~120명 사이의 6의 배수로 입력하세요.");
-  const combinations = conditions.flatMap(condition => orders.map(order => ({ condition, order })));
-  return Array.from({ length: count / 6 }, () => shuffle(combinations, random)).flat();
+  if (!Number.isInteger(count) || count < 2 || count > 120 || count % 2) throw Error("배정 인원은 2~120명 사이의 짝수로 입력하세요.");
+  return Array.from({ length: count / 2 }, () =>
+    shuffle(conditions, random).map(condition => ({ condition, order: shuffle(areas, random) }))).flat();
 }
 
 export function validAssignment(value) {
-  return conditions.includes(value?.condition) && Array.isArray(value?.order) &&
-    orders.some(order => order.join() === value.order.join());
+  const order = value?.order;
+  return conditions.includes(value?.condition) && Array.isArray(order) &&
+    order.length === areas.length && areas.every(area => order.includes(area));
 }
 
 function examOrderFor(order, random, version) {
@@ -36,7 +36,7 @@ function examOrderFor(order, random, version) {
 }
 
 export function createSession(condition, now, random = Math.random, batchId = null, examVersion = CURRENT_EXAM_VERSION) {
-  const order = [...orders[Math.floor(random() * orders.length)]];
+  const order = shuffle(areas, random);
   return {
     version: VERSION,
     mode: "demo",

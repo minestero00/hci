@@ -63,7 +63,7 @@ function dashboard() {
       <form id="batch-form">
         <div class="research-fields">
           <label class="field" for="batch-title">배정표 이름<input id="batch-title" name="title" type="text" required maxlength="70"></label>
-          <label class="field" for="batch-count">준비 인원<input id="batch-count" name="count" type="number" min="6" max="120" step="6" value="6" required></label>
+          <label class="field" for="batch-count">준비 인원<input id="batch-count" name="count" type="number" min="2" max="120" step="2" value="6" required></label>
           <label class="field" for="mode">종류<select id="mode" name="mode"><option value="technical">기술 검증</option><option value="pilot">사람 파일럿</option><option value="study">본 실험</option></select></label>
         </div>
         <label class="field" for="contact">참여자 문의처<input id="contact" type="text" name="contact" required maxlength="180"></label>
