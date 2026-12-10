@@ -4,6 +4,7 @@ import test from "node:test";
 import { assertFails, initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import * as sdk from "firebase/firestore";
 import { allocate, listBatches, listRecords, publishBatch, readBatch, readRecord, saveRecord, setBatchOpen } from "../web/pilot/cloud.mjs";
+import { CURRENT_EXAM_VERSION } from "../web/pilot/content.mjs";
 import { makeTables, replaceGradeFile } from "../web/pilot/research-data.mjs";
 import { loadReview, updateReview } from "../web/pilot/review-store.mjs";
 import { baselineFixture, finishFixture, startFixture } from "./hint-fixtures.mjs";
@@ -21,7 +22,7 @@ test("HCI hints rules gate assignments, isolate records and recover the final da
     const visitor = env.unauthenticatedContext().firestore();
     const notice = await readBatch({ sdk, db: visitor }, batch);
     assert.deepEqual(notice.policy, policy);
-    assert.equal(notice.examVersion, 2);
+    assert.equal(notice.examVersion, CURRENT_EXAM_VERSION);
     await assertFails(sdk.getDocsFromServer(sdk.collection(visitor, "hintBatches")));
     const clients = Array.from({ length: 7 }, (_, i) => {
       const uid = "hint-client-" + i;

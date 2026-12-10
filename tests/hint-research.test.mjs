@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CURRENT_EXAM_VERSION, examItems } from "../web/pilot/content.mjs";
+import { CURRENT_EXAM_VERSION, examItems, learningItems } from "../web/pilot/content.mjs";
 import { makeTables, parseExclusionCSV, parseGradeCSV, parseMissingCSV, replaceGradeFile, toCSV } from "../web/pilot/research-data.mjs";
 import { steps } from "../web/pilot/session.mjs";
 import { baselineFixture, finishFixture, startFixture } from "./hint-fixtures.mjs";
@@ -51,9 +51,9 @@ test("research exports derive domain errors after grading, preserve ties, and re
   assert.equal(withdrawn.participants[0].p1_total, undefined);
 });
 
-test("only one independent problem per area is revised and participant and blind keys use the saved version", () => {
+test("participant prompts and blind keys use the saved version including legacy batches", () => {
   const original = examItems(1);
-  const revised = examItems(CURRENT_EXAM_VERSION);
+  const revised = examItems(2);
   assert.deepEqual(revised.filter((item, i) => item.prompt !== original[i].prompt).map(item => item.id), ["T1-c", "T2-c", "T3-c"]);
   assert.deepEqual(revised.filter((item, i) => item.prompt !== original[i].prompt).map(item => item.answer), [
     `${2 * ((74 - 8 - 6) / 4) + 6}명`,
@@ -64,15 +64,46 @@ test("only one independent problem per area is revised and participant and blind
     condition: "hint", order: ["relations", "rates", "costs"], sequence: 1, participantCode: "test",
   });
   const { examVersion, ...legacyRun } = run;
-  for (const [session, version] of [[legacyRun, 1], [run, examVersion]]) {
+  for (const [session, version] of [[legacyRun, 1], [{ ...run, examVersion: 2 }, 2], [run, examVersion]]) {
     const displayed = steps(session).find(step => step.id === "T3-c").item;
+    const learning = steps(session).find(step => step.id === "S3-2").item;
     const tables = makeTables([session]);
     const blind = tables.blind.find(row => row.item_id === "T3-c");
     assert.equal(displayed.answer, examItems(version).find(item => item.id === "T3-c").answer);
     assert.equal(blind.question, displayed.prompt);
     assert.equal(blind.correct_answer, displayed.answer);
     assert.equal(tables.participants[0].exam_version, version);
+    assert.equal(learning.prompt, learningItems(version).find(item => item.id === "S3-2").prompt);
   }
+});
+
+test("the latest item bank keeps item IDs and uses independently calculated answers", () => {
+  const learning = learningItems(CURRENT_EXAM_VERSION);
+  const exam = examItems(CURRENT_EXAM_VERSION);
+  assert.deepEqual(learning.map(item => item.id), learningItems(2).map(item => item.id));
+  assert.deepEqual(exam.map(item => item.id), examItems(2).map(item => item.id));
+  assert.deepEqual(learning.map(item => item.value), [
+    (66 - 6) / 3 + 6,
+    (86 - 6 * 3) / 4,
+    3 + 4 + (38 - 3 * 2 - 4 * 5) / 3,
+    (36 - 12) / 4 - 12 / 3,
+    9 * 8 + 3 * 6 + 2 * 2 - 14 * 4 - 12 - 5,
+    110 - 45 - (25 - 17) - 11 - 18 / 2,
+  ]);
+  assert.deepEqual(exam.map(item => Number.parseInt(item.answer)), [
+    2 * ((92 - 12) / 4 + 5) - 3,
+    89 - (89 + 4) / 3 - 7,
+    2 * (68 / 4 - 4) + 3 - 4,
+    2 + 3 + (35 - 2 * 3 - 3 * 5) / 2,
+    3 + 24 / 6 + (52 - 24) / 4,
+    11 - (57 - 11 * 3) / 4,
+    84 - 58 - 7 + 90 - 76 - 90 / 10 - 8,
+    (20 + 37 + 15 + 28 - 19) / 0.9,
+    9 * 9 + 4 * 7 + (16 - 9 - 4) * 2 - 16 * 5 - 13 - 8,
+  ]);
+  assert.ok(learning.every(item => item.hints.length === 3));
+  assert.ok(learning.every((item, i) => item.prompt !== learningItems(2)[i].prompt));
+  assert.ok(exam.every((item, i) => item.prompt !== examItems(2)[i].prompt));
 });
 
 test("unconfirmed reports and stopping preserve usable scores, while confirmed exclusions and missing items remove eligibility", () => {

@@ -1,5 +1,7 @@
+import { EXAM_V3, LEARNING_V3 } from "./items-v3.mjs";
+
 export const VERSION = "hci-hints-v5";
-export const CURRENT_EXAM_VERSION = 2;
+export const CURRENT_EXAM_VERSION = 3;
 
 export const AREAS = {
   relations: { label: "조건·수치 관계", description: "합계, 배수, 수량의 이동" },
@@ -13,7 +15,7 @@ export const BASELINE = [
   { id: "B3", area: "costs", unit: "원", prompt: "물품을 4만 원에 구매하여 5만 5천 원에 판매했습니다. 거래 수수료는 3천 원입니다. 순이익은 얼마입니까?", answer: "12,000원", solution: "55,000 − 40,000 − 3,000 = 12,000" },
 ];
 
-export const LEARNING = [
+const LEARNING = [
   { id: "S1-1", area: "relations", unit: "원", prompt: "두 상품의 가격 합은 57,000원입니다. 상품 B는 상품 A의 가격의 2배에 6,000원을 더한 가격입니다. A의 가격은?", value: 17000, answer: "17,000원", solution: "A = x, B = 2x + 6,000이므로 3x + 6,000 = 57,000입니다.", hints: [
     "A의 가격을 x로 두세요.",
     "B의 가격을 A의 가격으로 나타내세요.",
@@ -46,7 +48,7 @@ export const LEARNING = [
   ] },
 ];
 
-export const EXAM = [
+const EXAM = [
   { id: "T1-a", area: "relations", unit: "원", prompt: "두 강좌의 수강료 합은 68,000원입니다. 심화 강좌는 기본 강좌 가격의 3배에 4,000원을 더한 가격입니다. 기본 강좌 가격은?", answer: "16,000원", solution: "기본 강좌를 x로 두면 4x + 4,000 = 68,000입니다." },
   { id: "T1-b", area: "relations", unit: "개", prompt: "팀 A와 B의 자료가 총 54개입니다. A가 B에 5개를 넘긴 뒤 B의 자료 수가 A의 2배가 되었습니다. 넘기기 전 A의 자료 수는?", answer: "23개", solution: "이동 후 A는 54 ÷ 3 = 18개입니다. 이동 전에는 18 + 5개입니다." },
   { id: "T1-c", area: "relations", unit: "명", prompt: "세 팀의 인원은 총 74명입니다. B는 A보다 8명 많고, C는 A의 2배보다 2명 많습니다. C의 인원은?", answer: "34명", solution: "A를 x로 두면 x + (x + 8) + (2x + 2) = 74입니다. x = 16이므로 C는 2 × 16 + 2명입니다." },
@@ -80,8 +82,13 @@ const revisedExam = EXAM.map(item => transferItems[item.id] ? { ...item, ...tran
 
 export function examItems(version = 1) {
   if (version === 1) return EXAM;
-  if (version === CURRENT_EXAM_VERSION) return revisedExam;
-  throw Error("지원하지 않는 시험 문항판입니다.");
+  if (version === 2) return revisedExam;
+  if (version === 3) return EXAM_V3;
+  throw Error("지원하지 않는 문항판입니다.");
+}
+
+export function learningItems(version = 1) {
+  return version >= 3 ? LEARNING_V3 : LEARNING;
 }
 
 export const EFFICACY = [

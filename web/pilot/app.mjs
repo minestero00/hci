@@ -1,5 +1,5 @@
 import { calculate } from "./calculator.mjs";
-import { AREAS, BASELINE, CURRENT_EXAM_VERSION, EFFICACY, LEARNING, USEFULNESS, VERSION, examItems } from "./content.mjs";
+import { AREAS, BASELINE, CURRENT_EXAM_VERSION, EFFICACY, USEFULNESS, VERSION, examItems, learningItems } from "./content.mjs";
 import { advance, applyAssignment, createSession, due, lockExam, nextLearning, parseAnswer, steps, submitLearning } from "./session.mjs";
 import { publicBatch, saveRecord } from "./cloud.mjs";
 import { claimTab, openConnection, uploader } from "./participant-connection.mjs";
@@ -121,7 +121,7 @@ async function perform(action) {
 
 function progress(step) {
   return `<div class="progress-strip">
-    <div class="progress-copy"><strong>${phases[step.phase]}</strong><span>${step.phase + 1} / 7단계</span></div>
+    <div class="progress-copy"><strong>${phases[step.phase]}${step.kind === "exam" ? '<span class="exam-mode">· AI 지원 없음</span>' : ""}</strong><span>${step.phase + 1} / 7단계</span></div>
     <ol class="progress-segments" role="list" aria-label="전체 진행">
       ${phases.map((phase, index) => `<li class="${index < step.phase ? "complete" : index === step.phase ? "current" : ""}" ${index === step.phase ? 'aria-current="step"' : ""}><span class="sr-only">${phase}</span></li>`).join("")}
     </ol>
@@ -146,7 +146,7 @@ function welcome() {
   return panel(study ? "연구 참여 안내" : "실험 체험", study ?
     "문제 연습과 시험, 짧은 설문으로 학습 과정과 점수 판단을 살펴봅니다." : "문제를 연습하고 혼자 풀어본 뒤 질문에 답합니다.",
     `<p class="duration">약 38분</p>
-      <p class="fineprint" id="support-notice">학습 자료는 연구팀이 미리 작성했습니다. 실시간 대화형 AI는 사용하지 않습니다.${study ? "" : " 체험 응답은 이 탭에 저장됩니다."}</p>
+      <p class="fineprint" id="support-notice">학습 중에는 연구팀이 미리 작성한 AI 지원 자료가 표시됩니다. 실시간 대화형 AI는 사용하지 않습니다.${study ? "" : " 체험 응답은 이 탭에 저장됩니다."}</p>
       ${details}
       ${study && !config ? '<div class="actions"><button type="button" class="secondary" id="retry-notice">참여 안내 다시 불러오기</button></div>' :
         form(`<label class="check"><input type="checkbox" name="consent" required aria-describedby="support-notice"> 안내를 읽고 ${study ? "연구 참여와 응답 저장" : "체험 참여"}에 동의합니다.</label>`,
@@ -176,22 +176,24 @@ function reviewChoice() {
   return panel("복습 시간이 2분이라면 어느 영역을 먼저 볼까요?", "",
     form(`<fieldset><legend class="sr-only">복습 1순위</legend><div class="choices">${Object.entries(AREAS).map(([id, area]) =>
       `<label class="choice"><input type="radio" name="area" value="${id}" required><span>${area.label}</span></label>`).join("")}</div></fieldset>
-      ${scaleRow("need", "지금 추가 복습이 얼마나 필요하다고 느끼나요?", 1, 7, 1)}
-      <p class="scale-key">1 필요 없음 · 7 매우 필요함</p>`, "복습 선택 제출"));
+      <p class="scale-key" id="scale-key">1 필요 없음 · 7 매우 필요함</p>
+      ${scaleRow("need", "지금 추가 복습이 얼마나 필요하다고 느끼나요?", 1, 7, 1)}`, "복습 선택 제출"));
 }
 
 function scaleRow(name, label, min, max, increment) {
-  const options = Array.from({ length: (max - min) / increment + 1 }, (_, i) => min + i * increment);
-  return `<label class="survey-row" for="item-${name}"><span>${label}</span><select id="item-${name}" name="${name}" required>
-    <option value="" disabled selected>선택</option>${options.map(value => `<option value="${value}">${value}</option>`).join("")}
-  </select></label>`;
+  const ticks = Array.from({ length: (max - min) / increment + 1 }, (_, i) => min + i * increment);
+  return `<div class="scale-row">
+    <div class="scale-prompt"><label for="item-${name}">${label}</label><span class="scale-value" aria-hidden="true">미선택</span></div>
+    <input class="scale-input" id="item-${name}" name="${name}" type="range" min="${min}" max="${max}" step="${increment}" value="${min}" aria-describedby="scale-key" aria-valuetext="미선택">
+    <div class="scale-ticks" aria-hidden="true">${ticks.map(value => `<span>${value}</span>`).join("")}</div>
+  </div>`;
 }
 
 function survey(kind) {
   const useful = kind === "usefulness";
   const title = useful ? "학습 중 받은 도움이 어땠나요?" : "AI나 해설 없이 해낼 수 있다고 얼마나 확신하나요?";
   return panel(title, "", form(`
-    <p class="scale-key">${useful ? "1 전혀 그렇지 않다 · 7 매우 그렇다" : "0 전혀 할 수 없다 · 100 매우 확신한다"}</p>
+    <p class="scale-key" id="scale-key">${useful ? "1 전혀 그렇지 않다 · 7 매우 그렇다" : "0 전혀 할 수 없다 · 100 매우 확신한다"}</p>
     <div class="field-list">${(useful ? USEFULNESS : EFFICACY).map((label, i) =>
       scaleRow(`q${i + 1}`, label, useful ? 1 : 0, useful ? 7 : 100, useful ? 1 : 10)).join("")}</div>
     ${useful ? `<label class="survey-row" for="external"><span>시험 중 제공된 계산기 외에 다른 도구를 사용했나요?</span><select id="external" name="external" required>
@@ -207,8 +209,8 @@ function introduction(kind) {
   const exam = kind === "examIntro";
   const hint = session.condition === "hint";
   return panel(exam ? "시험 안내" : "학습 안내", exam ? "9문항 · 문항당 80초" : "6문항 · 문항당 최대 110초",
-    form(exam ? `<ul class="rules"><li>답과 짧은 풀이를 적으세요.</li><li>제출한 답은 잠깁니다. 시간 종료 시 입력한 내용이 제출됩니다.</li><li>화면의 계산기만 사용할 수 있습니다.</li></ul>` :
-      `<ul class="rules"><li>${hint ? "첫 힌트를 읽고 답을 제출하세요. 오답이면 다음 힌트가 열립니다. 최대 3회 제출할 수 있습니다." : "풀이와 정답을 확인한 뒤 답을 한 번 제출하세요."}</li><li>시간이 끝나면 답안이 잠깁니다.</li></ul>`,
+    form(exam ? `<ul class="rules"><li>AI 지원이 종료됩니다. 화면의 계산기만 사용할 수 있습니다.</li><li>답과 짧은 풀이를 적으세요.</li><li>제출한 답은 잠깁니다. 시간 종료 시 입력한 내용이 제출됩니다.</li></ul>` :
+      `<ul class="rules"><li>${hint ? "AI 지원에서 첫 힌트를 확인하세요. 오답이면 다음 힌트가 열립니다. 최대 3회 제출할 수 있습니다." : "AI 지원에서 풀이와 정답을 확인한 뒤 답을 한 번 제출하세요."}</li><li>시간이 끝나면 답안이 잠깁니다.</li></ul>`,
     exam ? "시험 시작" : "학습 시작"));
 }
 
@@ -218,7 +220,7 @@ function support(step) {
   const visible = session.active.hintExposures.length;
   const retried = !full && visible > 1 && !session.active.locked;
   return `<section class="support" aria-labelledby="support-title">
-    <h2 id="support-title">${full ? "풀이와 정답" : "풀이 힌트"}</h2>
+    <h2 id="support-title">AI 지원 · ${full ? "풀이와 정답" : `힌트 ${visible} / ${item.hints.length}`}</h2>
     ${retried ? '<p class="hint-update" id="outcome" tabindex="-1">오답입니다. 다음 힌트를 확인하세요.</p>' : ""}
     <ol>${item.hints.slice(0, visible).map(hint => `<li>${hint}</li>`).join("")}</ol>
     ${full ? `<p class="worked">${item.solution}</p><p class="correct-answer">정답 <strong>${item.answer}</strong></p>` : ""}
@@ -281,7 +283,7 @@ function question(step) {
 
 function doneScreen() {
   if (batchId && !serverConfirmed()) return panel("응답을 저장하고 있어요.", "서버 수신이 확인되면 자동으로 완료됩니다.", "");
-  const solutions = [["사전 평가", BASELINE], ["학습", LEARNING], ["독립 시험", examItems(session.examVersion)]];
+  const solutions = [["사전 평가", BASELINE], ["학습", learningItems(session.examVersion)], ["독립 시험", examItems(session.examVersion)]];
   return panel(batchId ? "참여를 완료했어요." : "체험을 완료했어요.", "",
     `${session.allocation ? `<p class="fineprint">참여 코드 ${escape(session.allocation.participantCode)}</p>` : ""}
     <div class="answer-key">${solutions.map(([title, items]) => `<details><summary>${title} 정답·풀이</summary><ol>${items.map(item =>
@@ -349,15 +351,34 @@ function tick() {
   } else updateClock();
 }
 
-main.addEventListener("input", event => {
-  if (event.target.form?.id !== "step-form") return;
-  const { name, value, type, checked } = event.target;
+function showScaleValue(input, selected) {
+  const value = selected ? `${input.value}점` : "미선택";
+  const position = (input.valueAsNumber - Number(input.min)) / (Number(input.max) - Number(input.min));
+  input.setCustomValidity(selected ? "" : "선에서 값을 선택해 주세요.");
+  input.setAttribute("aria-valuetext", value);
+  input.style.setProperty("--scale-position", `${position * 100}%`);
+  input.closest(".scale-row").querySelector(".scale-value").textContent = value;
+}
+
+function recordInput(input) {
+  if (input.form?.id !== "step-form") return;
+  const { name, value, type, checked } = input;
   session.active.draft[name] = type === "checkbox" ? checked : value;
+  if (type === "range") showScaleValue(input, true);
   if (name === "answer") {
-    event.target.removeAttribute("aria-invalid");
+    input.removeAttribute("aria-invalid");
     document.getElementById("answer-error").hidden = true;
   }
   saveLocal();
+}
+
+main.addEventListener("input", event => recordInput(event.target));
+// Selecting the thumb's current position may not emit an input event.
+main.addEventListener("pointerup", event => {
+  if (event.target.type === "range" && event.button === 0) recordInput(event.target);
+});
+main.addEventListener("keyup", event => {
+  if (event.target.type === "range" && /^(Arrow(Left|Right|Up|Down)|Home|End|Page(Up|Down))$/.test(event.key)) recordInput(event.target);
 });
 
 function restoreForm() {
@@ -369,6 +390,9 @@ function restoreForm() {
       else if (input.type === "checkbox") input.checked = value;
       else input.value = value;
     }
+  }
+  for (const input of form.querySelectorAll('input[type="range"]')) {
+    showScaleValue(input, Object.hasOwn(session.active.draft, input.name));
   }
 }
 

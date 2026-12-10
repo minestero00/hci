@@ -1,4 +1,4 @@
-import { AREAS, BASELINE, CURRENT_EXAM_VERSION, LEARNING, VERSION, examItems } from "./content.mjs";
+import { AREAS, BASELINE, CURRENT_EXAM_VERSION, VERSION, examItems, learningItems } from "./content.mjs";
 
 const areas = Object.keys(AREAS);
 const durations = { learn: 110_000, exam: 80_000 };
@@ -68,6 +68,7 @@ export function applyAssignment(session, assignment, now, random = Math.random) 
 
 export function steps(session) {
   const exam = examItems(session.examVersion);
+  const learning = learningItems(session.examVersion);
   return [
     fixed("consent", 0),
     fixed("background", 0),
@@ -76,7 +77,7 @@ export function steps(session) {
     fixed("baselineEstimate", 1),
     ...questions(BASELINE, "baseline", 1),
     fixed("learningIntro", 2),
-    ...questions(session.order.flatMap(area => LEARNING.filter(item => item.area === area)), "learn", 2),
+    ...questions(session.order.flatMap(area => learning.filter(item => item.area === area)), "learn", 2),
     fixed("preEstimate", 3),
     fixed("reviewChoice", 3),
     fixed("examIntro", 4),

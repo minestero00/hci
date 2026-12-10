@@ -1,4 +1,4 @@
-import { AREAS, BASELINE, LEARNING, examItems } from "./content.mjs";
+import { AREAS, BASELINE, examItems, learningItems } from "./content.mjs";
 import { steps } from "./session.mjs";
 
 
@@ -202,7 +202,7 @@ export function makeTables(sessions, grades = {}, exclusions = new Map(), missin
         answer: row.answer, explanation: row.explanation, correct_answer: item.answer, expected_work: item.solution, rubric,
       });
     }
-    for (const item of LEARNING) {
+    for (const item of learningItems(session.examVersion)) {
       const done = session.responses[item.id];
       const active = activeItem(session) === item.id ? session.active : null;
       const seen = done ?? active;
