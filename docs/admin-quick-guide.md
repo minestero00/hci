@@ -17,4 +17,6 @@ flowchart TD
     Grade --> Analysis["참가자·지표 CSV 다운로드 · 분석"]
 ```
 
-배정표를 만들 때 **문의처·자료 보관·철회 안내**를 입력합니다. 참가자 응답은 **Firebase에 자동 저장**됩니다.
+배정표를 만들 때 **문의처·자료 보관·철회 안내**를 입력합니다. **배정표 열기 → 링크 복사**로 `?batch=` 주소를 발급하고 같은 배정표의 참가자에게 공유합니다. 응답은 **Firebase에 자동 저장**됩니다.
+
+[발송 전 확인과 복사용 안내문](https://minestero00.github.io/hci/pilot-research-guide.html#share) · [완료 인원과 접수 종료 확인](https://minestero00.github.io/hci/pilot-research-guide.html#collect)

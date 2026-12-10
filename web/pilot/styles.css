@@ -338,6 +338,7 @@ button:disabled, select:disabled { cursor: not-allowed; opacity: .55; }
 .guide-steps li::marker { color: var(--primary); font-weight: 700; }
 .guide-steps p, .guide-list, .guide-definitions dd, .guide-details p { color: var(--muted); }
 .guide-steps p, .guide-details p { margin-top: 5px; }
+.guide-message { margin: 0 0 8px; padding: 8px 14px 12px; border-left: 3px solid var(--line); }
 .guide-layout {
   display: grid;
   grid-template-columns: minmax(160px, 1fr) minmax(0, 3fr);

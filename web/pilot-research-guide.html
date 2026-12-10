@@ -24,18 +24,19 @@
         <div class="actions"><a class="guide-button primary" href="./research.html">작업실 열기</a></div>
       </section>
       <nav class="panel guide-nav" aria-label="가이드 목차">
-        <a href="#prepare">배정표와 링크</a>
+        <a href="#prepare">링크 발급</a>
+        <a href="#share">링크 배포</a>
         <a href="#collect">수집 확인</a>
         <a href="#grade">블라인드 채점</a>
         <a href="#export">분석 자료</a>
       </nav>
       <div class="guide-content">
         <section class="panel guide-section" id="prepare">
-          <h2>배정표와 링크</h2>
+          <h2>링크 발급</h2>
           <ol class="guide-list">
-            <li>허용된 Google 계정으로 작업실에 로그인합니다.</li>
-            <li><strong>새 배정표 만들기</strong>에서 수집 종류와 준비 인원을 고르고, 확정된 문의처·보관·철회 문구를 입력합니다.</li>
-            <li><strong>링크 복사</strong>로 발급된 참여 링크를 사용합니다. 배정은 참가자가 사전 평가를 마친 뒤 이루어집니다.</li>
+            <li>작업실에서 <strong>Google 로그인</strong>을 눌러 허용된 연구자 계정으로 들어갑니다.</li>
+            <li><strong>새 배정표 만들기</strong>를 엽니다. 배정표 이름, <strong>종류</strong>, <strong>준비 인원</strong>을 입력하고 확정된 문의처·보관·철회 안내를 넣습니다.</li>
+            <li><strong>배정표 열기</strong>를 누릅니다. 새 배정표가 선택되면 <strong>링크 복사</strong>를 누릅니다.</li>
           </ol>
           <dl class="guide-definitions">
             <div><dt>기술 검증</dt><dd>팀 내부에서 링크, 배정, 저장을 확인할 때 사용합니다.</dd></div>
@@ -48,12 +49,28 @@
             <a href="./?condition=solution">완성 풀이형 체험</a>
           </div>
         </section>
+        <section class="panel guide-section" id="share">
+          <h2>링크 배포</h2>
+          <ol class="guide-list">
+            <li>복사한 주소에 <code>?batch=</code>가 있는지 확인합니다. 주소를 열어 <strong>연구 참여 안내</strong>와 문의처가 맞는지 확인하세요.</li>
+            <li>아래 문구의 <strong>[발급한 참여 링크]</strong>를 실제 주소로 바꿔 보냅니다. 파일럿과 본 실험은 각각 발급한 링크를 사용하고, 같은 배정표 안에서는 참가자 모두에게 같은 주소를 보냅니다.</li>
+          </ol>
+          <details class="guide-details">
+            <summary>참가자에게 보낼 문구</summary>
+            <blockquote class="guide-message">
+              <p>안녕하세요. 만 19~29세 대학생을 대상으로 HCI 학습 연구를 진행합니다. 문제 연습과 시험, 설문에 약 38분이 걸립니다.</p>
+              <p>[발급한 참여 링크]</p>
+              <p>링크에서 참여 안내를 확인해 주세요. 연결이 끊기면 같은 브라우저에서 같은 링크를 다시 열어 주세요. 마지막 설문을 제출하고 <strong>참여를 완료했어요</strong>가 뜨면 창을 닫으시면 됩니다.</p>
+            </blockquote>
+          </details>
+          <p class="fineprint">참가자가 사전 평가를 마치면 조건이 자동 배정됩니다. 응답은 Firebase에 자동 저장됩니다.</p>
+        </section>
         <section class="panel guide-section" id="collect">
           <h2>수집 확인</h2>
           <ol class="guide-list">
-            <li>작업실에서 배정표를 고르고 <strong>새로고침</strong>을 눌러 진행·완료·중단·철회 요청 인원을 확인합니다.</li>
-            <li>참가자의 완료 화면에는 <strong>서버 수신을 확인했습니다</strong>가 표시됩니다. 참가자는 같은 브라우저로 이어서 참여할 수 있습니다.</li>
-            <li>모집을 마치면 <strong>접수 닫기</strong>를 사용합니다. 배정을 받은 사람은 이어서 참여할 수 있습니다.</li>
+            <li>같은 배정표에서 <strong>새로고침</strong>을 누릅니다. <strong>배정됨</strong>은 사전 평가를 끝내고 조건을 받은 인원이고, <strong>완료</strong>는 마지막 설문까지 제출한 인원입니다.</li>
+            <li>참가자가 <strong>참여를 완료했어요</strong>를 보면 Firebase 저장이 확인된 상태입니다.</li>
+            <li>모집을 마쳤고 계속 진행할 참가자가 모두 배정됐으면 <strong>접수 닫기</strong>를 누릅니다. 배정된 참가자는 끝까지 이어갈 수 있습니다.</li>
           </ol>
           <details class="guide-details">
             <summary>수집 상태가 예상과 다를 때</summary>
