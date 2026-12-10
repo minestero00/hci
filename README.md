@@ -15,6 +15,8 @@
 
 ## 실험 문서
 
+- [참가자가 하는 일 한 장 요약](docs/participant-quick-guide.md)
+- [관리자 운영 한 장 요약](docs/admin-quick-guide.md)
 - [표·흐름도 요약본](docs/hints-pilot-overview.md)
 - [설계, 참가자 절차, 수집과 채점 상세본](docs/hints-pilot.md)
 
