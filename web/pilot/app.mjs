@@ -222,9 +222,10 @@ function support(step) {
   const retried = !full && visible > 1 && !session.active.locked;
   return `<section class="support" aria-labelledby="support-title">
     <h2 id="support-title">AI 지원 · ${full ? "전체 풀이와 정답" : `힌트 ${visible} / ${item.hints.length}`}</h2>
+    ${full ? `<p class="correct-answer">정답 <strong>${item.answer}</strong></p>` : ""}
     ${retried ? '<p class="hint-update" id="outcome" tabindex="-1">오답입니다. 다음 힌트를 확인하세요.</p>' : ""}
     <ol>${item.hints.slice(0, visible).map(hint => `<li>${hint}</li>`).join("")}</ol>
-    ${full ? `<p class="worked">${item.solution}</p><p class="correct-answer">정답 <strong>${item.answer}</strong></p>` : ""}
+    ${full ? `<p class="worked">${item.solution}</p>` : ""}
   </section>`;
 }
 
