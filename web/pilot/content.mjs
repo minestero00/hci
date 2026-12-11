@@ -109,3 +109,17 @@ export const USEFULNESS = [
   "연습 문제를 해결하기 수월하게 해 주었다.",
   "전반적으로 이번 학습에 유용했다.",
 ];
+
+export const TOOL_POLICY = [
+  "화면 계산기, 화면 메모장, 종이·필기구 메모는 사용할 수 있습니다.",
+  "인터넷 검색, 생성형 AI, 다른 사람의 도움, 휴대폰·별도 계산기는 사용할 수 없습니다.",
+  "사전 평가와 시험에서는 어려우면 모르겠음이라고 답해도 됩니다. 금지 도구를 사용했다면 마지막 설문에서 솔직히 알려 주세요.",
+];
+export const PROHIBITED_TOOL_OPTIONS = {
+  search: "인터넷 검색",
+  generative_ai: "생성형 AI",
+  separate_calculator: "별도 계산기(휴대폰 포함)",
+  another_person: "다른 사람의 도움",
+  other: "기타",
+  none: "사용하지 않음",
+};

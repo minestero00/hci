@@ -1,9 +1,9 @@
 import { connect, isResearcher, listBatches, listRecords, publishBatch, setBatchOpen } from "./cloud.mjs";
-import { AREAS, CURRENT_EXAM_VERSION } from "./content.mjs";
-import { agreement, isWithdrawn, makeTables, parseExclusionCSV, parseGradeCSV, parseMissingCSV, replaceGradeFile, summarizePilot, toCSV } from "./research-data.mjs";
+import { CURRENT_EXAM_VERSION, PROHIBITED_TOOL_OPTIONS } from "./content.mjs";
+import { agreement, isWithdrawn, makeTables, parseExclusionCSV, parseGradeCSV, parseMissingCSV, replaceGradeFile, toCSV } from "./research-data.mjs";
 import { emptyReview, loadReview, reviewPayload, updateReview } from "./review-store.mjs";
 
-const labels = { technical: "기술 검증", pilot: "사람 파일럿", study: "본 실험" };
+const labels = { technical: "팀 내부 리허설", pilot: "이전 수집", study: "본 실험" };
 const main = document.querySelector("#main");
 const escape = value => String(value ?? "").replace(/[&<>"']/g, char => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -16,31 +16,15 @@ const selectedBatch = () => batches.find(batch => batch.id === selected);
 const data = () => makeTables(sessions, review.grades, review.exclusions, review.missing);
 const count = (tables, status) => tables.participants.filter(row => row.status === status).length;
 
-function pilotChecks(tables) {
-  const pilot = summarizePilot(tables);
-  const fraction = (number, total) => total ? `${number} / ${total}` : "—";
-  const status = (review, total) => review ? "재검토" : total ? "기준 미만" : "자료 대기";
-  return `<section class="panel pilot-checks" aria-labelledby="pilot-check-title">
-    <h2 id="pilot-check-title">파일럿 점검</h2>
-    <p class="lead">독립 시험 시간 만료 ${pilot.exam.received ? `${fraction(pilot.exam.timedOut, pilot.exam.received)}문항` : "자료 대기"}</p>
-    <div class="pilot-check-grid">
-      <table>
-        <caption>영역별 점수 분포</caption>
-        <thead><tr><th scope="col">영역</th><th scope="col">0점</th><th scope="col">6점</th><th scope="col">점검</th></tr></thead>
-        <tbody>${pilot.domains.map(row => `<tr><th scope="row">${AREAS[row.area].label}</th>
-          <td>${fraction(row.floor, row.graded)}</td><td>${fraction(row.ceiling, row.graded)}</td>
-          <td class="${row.review ? "pilot-review" : ""}">${status(row.review, row.graded)}</td></tr>`).join("")}</tbody>
-      </table>
-      <table>
-        <caption>학습 시간 만료 2문항 이상</caption>
-        <thead><tr><th scope="col">조건</th><th scope="col">인원</th><th scope="col">점검</th></tr></thead>
-        <tbody>${pilot.conditions.map(row => `<tr><th scope="row">${row.condition === "solution" ? "완성 풀이" : "단계별 힌트"}</th>
-          <td>${fraction(row.repeatedTimeouts, row.started)}</td>
-          <td class="${row.review ? "pilot-review" : ""}">${status(row.review, row.started)}</td></tr>`).join("")}</tbody>
-      </table>
-    </div>
-    <p class="fineprint">점수 분모는 해당 영역의 채점이 끝난 인원입니다. 학습 분모는 해당 조건에서 학습을 시작한 인원입니다.</p>
-  </section>`;
+function toolReports(participants) {
+  const reportedTools = participants.filter(row => Array.isArray(row.prohibited_tools));
+  const paper = participants.filter(row => row.paper_notes === "yes" || row.paper_notes === "no");
+  return `<details class="batch-form"><summary>도구 사용과 종이 메모 자기보고</summary>
+    <p>금지 도구 응답 ${reportedTools.length}명</p>
+    <dl class="facts">${Object.entries(PROHIBITED_TOOL_OPTIONS).map(([code, label]) =>
+      `<div><dt>${label}</dt><dd>${reportedTools.filter(row => row.prohibited_tools.includes(code)).length}명</dd></div>`).join("")}</dl>
+    <p>종이 메모 응답 ${paper.length}명 · 예 ${paper.filter(row => row.paper_notes === "yes").length}명 · 아니오 ${paper.filter(row => row.paper_notes === "no").length}명</p>
+  </details>`;
 }
 
 function dashboard() {
@@ -63,8 +47,8 @@ function dashboard() {
       <form id="batch-form">
         <div class="research-fields">
           <label class="field" for="batch-title">배정표 이름<input id="batch-title" name="title" type="text" required maxlength="70"></label>
-          <label class="field" for="batch-count">준비 인원<input id="batch-count" name="count" type="number" min="2" max="120" step="2" value="6" required></label>
-          <label class="field" for="mode">종류<select id="mode" name="mode"><option value="technical">기술 검증</option><option value="pilot">사람 파일럿</option><option value="study">본 실험</option></select></label>
+          <label class="field" for="batch-count">준비 인원 (6의 배수)<input id="batch-count" name="count" type="number" min="6" max="120" step="6" value="30" required></label>
+          <label class="field" for="mode">종류<select id="mode" name="mode"><option value="study">본 실험</option><option value="technical">팀 내부 리허설</option></select></label>
         </div>
         <label class="field" for="contact">참여자 문의처<input id="contact" type="text" name="contact" required maxlength="180"></label>
         <label class="field" for="retention">자료 보관 기간과 처리<textarea id="retention" name="retention" rows="2" required maxlength="280"></textarea></label>
@@ -80,8 +64,10 @@ function dashboard() {
       <div class="research-actions">${button("raw", "보관 JSON", sessions.length ? "" : "disabled")}
       ${button("participants", "참가자·지표 CSV", sessions.length ? "" : "disabled")}${button("items", "문항·채점 CSV", tables.items.length ? "" : "disabled")}
       ${button("learning", "학습 문항 CSV", tables.learning.length ? "" : "disabled")}${button("events", "시도·힌트 CSV", tables.events.length ? "" : "disabled")}</div>
+      ${batch.mode !== "study" ? '<p class="fineprint">분석에는 이번 본 실험용으로 발급한 배정표의 응답을 사용하세요.</p>' : ""}
+      ${toolReports(tables.participants)}
       <details class="batch-form"><summary>연구자 확인 제외 사유</summary>
-        <p class="fineprint">중복 duplicate · 기술 오류 technical_error · 기존 노출 prior_exposure · 확인된 외부 도구 confirmed_external_tool · 철회 요청 withdrawal_requested</p>
+        <p class="fineprint">중복 duplicate · 기술 오류 technical_error · 기존 노출 prior_exposure · 확인된 금지 도구 사용 confirmed_external_tool · 철회 요청 withdrawal_requested</p>
         <div class="research-actions">${button("exclusion-template", "제외 사유 양식", sessions.length ? "" : "disabled")}
         <label class="field" for="exclusions">제외 사유 CSV <input id="exclusions" type="file" accept=".csv,text/csv" ${sessions.length ? "" : "disabled"}></label></div>
       </details>
@@ -99,7 +85,7 @@ function dashboard() {
           <input id="grade-${key}" type="file" accept=".csv,text/csv" data-grade="${key}" ${tables.blind.length && (key !== "consensus" || pairs.n) ? "" : "disabled"}></label>`).join("")}</div>
       <p class="fineprint">독립 채점 ${pairs.n}쌍 · 완전 일치 ${pairs.exact === null ? "–" : (pairs.exact * 100).toFixed(1) + "%"} · 선형 가중 카파 ${pairs.weightedKappa === null ? "–" : pairs.weightedKappa.toFixed(3)}</p>
       <p class="fineprint">합의 또는 점수가 필요한 응답 ${tables.blind.filter(row => tables.items.find(item => item.response_id === row.response_id)?.final_score === null).length}건 · 주 지표 계산 가능 ${tables.participants.filter(row => row.primary_ready).length}명</p>
-    </section>${batch.mode === "pilot" ? pilotChecks(tables) : ""}` : ""}`;
+    </section>` : ""}`;
 }
 
 function render() {

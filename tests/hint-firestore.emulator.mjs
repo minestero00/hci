@@ -18,7 +18,7 @@ test("HCI hints rules gate assignments, isolate records and recover the final da
     const managerUser = { uid: "hint-manager", email: "superriaco@gmail.com", emailVerified: true };
     const manager = { sdk, auth: { currentUser: managerUser }, db: env.authenticatedContext(managerUser.uid, { email: managerUser.email, email_verified: true }).firestore() };
     const policy = { contact: "internal contact", retention: "test only", withdrawal: "test only" };
-    const count = 8;
+    const count = 6;
     const batch = await publishBatch(manager, { title: "Synthetic", mode: "technical", count, policy });
     const visitor = env.unauthenticatedContext().firestore();
     const notice = await readBatch({ sdk, db: visitor }, batch);
@@ -39,9 +39,9 @@ test("HCI hints rules gate assignments, isolate records and recover the final da
     const assigned = await Promise.all(clients.slice(0, count).map(client => allocate(client, batch)));
     const inSequence = [...assigned].sort((a, b) => a.sequence - b.sequence);
     assert.deepEqual(inSequence.map(a => a.sequence), Array.from({ length: count }, (_, i) => i + 1));
-    for (let i = 0; i < count; i += 2) {
-      assert.deepEqual(inSequence.slice(i, i + 2).map(a => a.condition).sort(), ["hint", "solution"]);
-    }
+    const rotations = ["relations,rates,costs", "rates,costs,relations", "costs,relations,rates"];
+    assert.deepEqual(inSequence.map(a => `${a.condition}:${a.order.join()}`).sort(),
+      ["hint", "solution"].flatMap(condition => rotations.map(order => `${condition}:${order}`)).sort());
     await assert.rejects(allocate(clients[count], batch), /모두 사용/);
     await setBatchOpen(manager, batch, false);
     assert.equal((await listBatches(manager)).find(item => item.id === batch).open, false);
@@ -63,7 +63,7 @@ test("HCI hints rules gate assignments, isolate records and recover the final da
     assert.equal(data.blind.length, 24);
     assert.equal(data.learning.length, 12);
     assert.equal(data.events.filter(r => r.event === "attempt").length, 18);
-    assert.equal(data.items.filter(r => r.result === "timeout").length, 18);
+    assert.equal(data.items.filter(r => r.source === "exam" && r.result === "submitted" && r.elapsed_ms === 100).length, 18);
     assert.equal(data.participants[0].e_pre, null);
 
     const stopped = { ...sessions[count], status: "stopped", revision: sessions[count].revision + 1, stoppedAt: 4000 };

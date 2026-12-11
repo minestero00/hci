@@ -50,7 +50,7 @@ export function validatePolicy(policy) {
 export async function publishBatch(conn, { count, mode, policy, title }) {
   const { sdk, auth, db } = conn;
   if (!isResearcher(auth.currentUser)) throw Error("허용된 연구자 계정으로 로그인하세요.");
-  if (!["technical", "pilot", "study"].includes(mode) || typeof title !== "string" || !title.trim() || title.length > 70) {
+  if (!["technical", "study"].includes(mode) || typeof title !== "string" || !title.trim() || title.length > 70) {
     throw Error("배정표 이름과 수집 종류를 확인하세요.");
   }
   const slots = assignmentSlots(count);

@@ -11,7 +11,7 @@
 | [참가자 진행 가이드](https://minestero00.github.io/hci/pilot-guide.html) | 답과 풀이 입력, 시험 규칙, 완료 절차를 확인한다. |
 | [연구자 운영 가이드](https://minestero00.github.io/hci/pilot-research-guide.html) | 참여 링크 발급부터 블라인드 채점과 CSV 내보내기까지 확인한다. |
 
-실제 참가자에게는 작업실에서 발급한 배정표 링크를 사용한다. 참가자가 마지막 설문을 제출하면 Firebase에 자동 저장하고 수신을 확인한다.
+본 실험 전 팀 내부 리허설로 화면과 데이터 저장만 확인하고, 리허설 응답은 분석에서 제외한다. 본 실험은 작업실에서 발급한 새 배정표 링크로 신규 완료 30명(조건별 15명)을 모집한다. 참가자가 마지막 설문을 제출하면 Firebase에 자동 저장하고 수신을 확인한다.
 
 ## 실험 문서
 
@@ -19,6 +19,8 @@
 - [관리자 운영 한 장 요약](docs/admin-quick-guide.md)
 - [표·흐름도 요약본](docs/hints-pilot-overview.md)
 - [설계, 참가자 절차, 수집과 채점 상세본](docs/hints-pilot.md)
+
+- [기획안 절별 교체 문안](docs/plan-revisions.md)
 
 ## 로컬 실행과 검증
 

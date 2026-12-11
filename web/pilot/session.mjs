@@ -1,7 +1,7 @@
 import { AREAS, BASELINE, CURRENT_EXAM_VERSION, VERSION, examItems, learningItems } from "./content.mjs";
 
 const areas = Object.keys(AREAS);
-const durations = { learn: 110_000, exam: 80_000 };
+const areaOrders = areas.map((_, index) => [...areas.slice(index), ...areas.slice(0, index)]);
 const conditions = ["solution", "hint"];
 
 function shuffle(items, random) {
@@ -19,9 +19,9 @@ const questions = (items, kind, phase) => items.map((item, index) => ({
 }));
 
 export function assignmentSlots(count, random = Math.random) {
-  if (!Number.isInteger(count) || count < 2 || count > 120 || count % 2) throw Error("배정 인원은 2~120명 사이의 짝수로 입력하세요.");
-  return Array.from({ length: count / 2 }, () =>
-    shuffle(conditions, random).map(condition => ({ condition, order: shuffle(areas, random) }))).flat();
+  if (!Number.isInteger(count) || count < 6 || count > 120 || count % 6) throw Error("배정 인원은 6~120명 사이의 6의 배수로 입력하세요.");
+  const block = conditions.flatMap(condition => areaOrders.map(order => ({ condition, order })));
+  return Array.from({ length: count / block.length }, () => shuffle(block, random)).flat();
 }
 
 export function validAssignment(value) {
@@ -36,7 +36,7 @@ function examOrderFor(order, random, version) {
 }
 
 export function createSession(condition, now, random = Math.random, batchId = null, examVersion = CURRENT_EXAM_VERSION) {
-  const order = shuffle(areas, random);
+  const order = areaOrders[Math.floor(random() * areaOrders.length)];
   return {
     version: VERSION,
     mode: "demo",
@@ -92,7 +92,6 @@ export function steps(session) {
 function newStep(kind, now) {
   return {
     startedAt: now,
-    deadline: durations[kind] ? now + durations[kind] : null,
     draft: {},
     ...(kind === "learn" && { attempts: [], hintExposures: [] }),
   };
@@ -122,14 +121,14 @@ export function parseAnswer(raw) {
 
 export function submitLearning(session, item, now) {
   const active = session.active;
-  if (active.locked || now >= active.deadline) return false;
+  if (active.locked) return false;
   const value = parseAnswer(active.draft.answer);
   if (value === null) return false;
   const correct = value === item.value;
   active.attempts.push({ answer: active.draft.answer, value, correct, at: now });
   const max = session.condition === "hint" ? 3 : 1;
   if (correct || active.attempts.length === max) {
-    lockLearning(active, correct ? "correct" : "attemptLimit", now);
+    active.locked = { reason: correct ? "correct" : "attemptLimit", at: now };
   } else {
     active.hintExposures.push({ stage: active.attempts.length + 1, at: now });
     active.draft = {};
@@ -137,55 +136,25 @@ export function submitLearning(session, item, now) {
   return true;
 }
 
-function lockLearning(active, reason, now) {
-  active.locked = { reason, at: now };
-  active.feedbackUntil = now + 10_000;
-}
-
-function finishLearning(session, now) {
+export function nextLearning(session, now) {
   const { startedAt, deadline, locked, attempts, hintExposures, draft } = session.active;
+  if (!locked) return;
   advance(session, {
-    startedAt, deadline, answerDraft: draft.answer ?? "", attempts, hintExposures,
+    ...(deadline != null && { deadline }), answerDraft: draft.answer ?? "", attempts, hintExposures,
     endedAt: locked.at, reason: locked.reason, elapsedMs: locked.at - startedAt,
   }, now);
 }
 
-export function lockExam(active, reason, now) {
-  if (active.locked) return;
-  active.locked = {
+export function submitExam(session, reason, now) {
+  const { startedAt, deadline, locked, draft } = session.active;
+  // A legacy session may already hold a submitted answer from before the wait was removed.
+  const response = locked ?? {
     reason,
     at: now,
-    answer: active.draft.answer?.trim() ?? "",
-    explanation: active.draft.explanation?.trim() ?? "",
+    answer: draft.answer?.trim() ?? "",
+    explanation: draft.explanation?.trim() ?? "",
   };
-}
-
-export function due(session, now) {
-  const step = steps(session)[session.index];
-  const active = session.active;
-  if (step.kind === "learn") {
-    if (!active.locked && now >= active.deadline) {
-      lockLearning(active, "timeout", active.deadline);
-      return true;
-    }
-    if (active.locked && now >= active.feedbackUntil) {
-      finishLearning(session, now);
-      return true;
-    }
-  }
-  if (step.kind === "exam" && now >= active.deadline) {
-    lockExam(active, "timeout", active.deadline);
-    advance(session, {
-      ...active.locked,
-      startedAt: active.startedAt,
-      deadline: active.deadline,
-      elapsedMs: active.locked.at - active.startedAt,
-    }, now);
-    return true;
-  }
-  return false;
-}
-
-export function nextLearning(session, now) {
-  if (session.active.locked) finishLearning(session, now);
+  advance(session, {
+    ...response, ...(deadline != null && { deadline }), elapsedMs: response.at - startedAt,
+  }, now);
 }

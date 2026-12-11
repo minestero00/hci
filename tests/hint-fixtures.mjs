@@ -1,4 +1,4 @@
-import { advance, applyAssignment, createSession, due, nextLearning, steps, submitLearning } from "../web/pilot/session.mjs";
+import { advance, applyAssignment, createSession, nextLearning, steps, submitExam, submitLearning } from "../web/pilot/session.mjs";
 
 export function startFixture(batchId, now = 1_000) {
   const session = createSession(null, now, Math.random, batchId);
@@ -40,8 +40,8 @@ export function finishFixture(session, assignment) {
       continue;
     }
     if (kind === "exam") {
-      session.active.draft = { answer: "1", explanation: "시간 만료 초안" };
-      due(session, session.active.deadline);
+      session.active.draft = { answer: "1", explanation: "합성 시험 답안" };
+      submitExam(session, "submitted", now);
       continue;
     }
     const values = {
@@ -49,7 +49,7 @@ export function finishFixture(session, assignment) {
       postEstimate: { relations: 4, rates: 4, costs: 3 },
       reviewChoice: { area: "costs", need: 5 },
       efficacyPost: { q1: 40, q2: 60, q3: 80 },
-      usefulness: { q1: 1, q2: 2, q3: 3, q4: 4, q5: 5, q6: 6, external: "no" },
+      usefulness: { q1: 1, q2: 2, q3: 3, q4: 4, q5: 5, q6: 6, external: "no", prohibitedTools: ["none"], paperNotes: "yes" },
     }[kind] ?? {};
     advance(session, values, now);
   }
