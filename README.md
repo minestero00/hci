@@ -19,7 +19,7 @@
 - [관리자 운영 한 장 요약](docs/admin-quick-guide.md)
 - [표·흐름도 요약본](docs/hints-pilot-overview.md)
 - [설계, 참가자 절차, 수집과 채점 상세본](docs/hints-pilot.md)
-
+- [실험 이력, 실제 수집 집계와 분석](docs/experiment-results.md)
 - [기획안 절별 교체 문안](docs/plan-revisions.md)
 
 ## 로컬 실행과 검증
