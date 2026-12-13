@@ -4,6 +4,17 @@
 
 [실제 수집 집계 CSV](experiment-results/collection.csv) · [분석에 사용한 집계 CSV](experiment-results/metrics.csv) · [암호화된 참가자별 원자료](https://github.com/minestero00/hci/blob/archive/research-snapshot-2026-12-13/hci-firestore.json.gz.aes)
 
+## GitHub에서 열 수 있는 실제 응답 CSV
+
+아래 파일은 같은 Firestore 스냅샷의 기록별·문항별 데이터를 담았다. `H`와 `C`로 시작하는 번호는 이 내보내기에서 새로 부여했다. 같은 실험의 CSV는 `record` 열로 연결한다.
+
+| 실험 | 실제 응답 |
+| --- | --- |
+| 단계별 힌트 | [기록별 조건·예상·유용성](experiment-results/responses/hints-participants.csv) · [문항별 제출 상태·정오·점수](experiment-results/responses/hints-items.csv) |
+| CRT v4 | [기록별 진행과 수신 확인](experiment-results/responses/crt-participants.csv) · [본 과제 문항별 응답 상태](experiment-results/responses/crt-items.csv) · [과제별 예상과 확신](experiment-results/responses/crt-estimates.csv) |
+
+`not_received`는 스냅샷까지 문항 응답이 저장되지 않은 상태다. `unknown`은 참가자가 명시적으로 선택한 ‘모르겠음’이다. 힌트 실험의 숫자 일치 열이 공란이면 비교할 수치 입력이 없다. 점수 공란에는 확정 점수가 없다. 공개 응답 CSV에서는 원래 식별자, 답안과 풀이의 원문, 정확한 시각, 행동 로그를 제외했다.
+
 ## 업무형 v3
 
 업무형 v3는 참가자가 행사 장소 선택, 문서 공유 권한, 제출 일정이라는 세 가지 가상 업무를 처리하도록 설계했다. 비교 조건은 원자료만 제공하는 방식과 원자료에 고정 AI 추천·설명을 추가하는 방식이었다. 지원을 제거한 뒤 새 요청을 처리하고 판단 근거를 설명하도록 했다. 사례당 새 조건 적용 2점과 설명 2점을 계획했다. [실험 계획과 문항](https://github.com/minestero00/hci/blob/472acd201d678a74a504cea435fb697a7e86bfdd/idea/experiment-plan-v3.md) · [설계·구현 보고서](https://github.com/minestero00/hci/blob/472acd201d678a74a504cea435fb697a7e86bfdd/docs/final-report.md)
@@ -59,6 +70,6 @@ Firestore의 구버전 실행 기록 15건은 모두 CRT v4였다. 업무형 v3�
 
 - CRT v4는 서버 실행의 저장 구분으로 집계했다. 완료는 최종 수신 문서와 로그 해시가 확인된 건만 셌다. 기술통계는 본 실험 완료 5건의 본 과제 세 묶음에서 계산했다.
 - 단계별 힌트 실험은 배정표의 서버 상태를 집계했다. 본 실험 지표는 `HCI_본실험_1차` 완료 기록에서 계산했다. 숫자 일치는 문항판 4의 정답을 기준으로 비교했고, 채점 상태는 백업 시점의 리뷰 문서를 적용했다.
-- 합성 리허설은 로컬 에뮬레이터에서 진행했다. 이 보고서의 숫자는 운영 Firestore 백업에서 추출했다. 공개 CSV에는 집계값이 들어 있다. 암호화 원자료의 SHA-256은 `aa702b68efe6312d23a203a9bc4316a8a0f134a9e6a81a0ab610b1e1aae44024`이다.
+- 합성 리허설은 로컬 에뮬레이터에서 진행했다. 이 보고서의 숫자는 운영 Firestore 백업에서 추출했다. 공개 파일은 집계 CSV와 공개용 응답 CSV다. 암호화 원자료의 SHA-256은 `aa702b68efe6312d23a203a9bc4316a8a0f134a9e6a81a0ab610b1e1aae44024`이다.
 
 [백업의 파일 목록과 커밋](https://github.com/minestero00/hci/tree/archive/research-snapshot-2026-12-13)

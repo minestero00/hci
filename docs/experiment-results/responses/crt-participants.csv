@@ -1,0 +1,16 @@
+record,cohort,condition,status,receipt_verified,submitted_steps
+C001,pilot,assisted,in_progress,no,10
+C002,pilot,assisted,completed,yes,33
+C003,demo,control,in_progress,no,6
+C004,study,control,completed,yes,33
+C005,study,assisted,completed,yes,33
+C006,demo,control,completed,yes,33
+C007,demo,control,in_progress,no,3
+C008,pilot,assisted,in_progress,no,0
+C009,study,control,completed,yes,33
+C010,pilot,control,completed,yes,33
+C011,pilot,assisted,completed,yes,33
+C012,study,control,completed,yes,33
+C013,study,assisted,completed,yes,33
+C014,demo,assisted,in_progress,no,24
+C015,demo,control,in_progress,no,3
